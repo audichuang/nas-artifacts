@@ -1,4 +1,4 @@
-import type { ArtifactDetail } from './artifact-store.ts'
+import type { ArtifactDetail, ArtifactSummary, PublicRequest } from './artifact-store.ts'
 import type { Config } from './config.ts'
 import { readFileSync } from 'node:fs'
 import { staticUrl } from './assets.ts'
@@ -194,4 +194,35 @@ export function officeEditorPage(session: { id: string; artifactId: string; titl
     'office-editor.js',
     { artifactId: session.artifactId, sessionId: session.id, officeUrl }
   )
+}
+
+export function publicConfirmationPage(artifact: ArtifactSummary, request: PublicRequest): string {
+  return `<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>確認公開 · Artifacts</title>
+<link rel="icon" href="/static/favicon.svg">
+<link rel="stylesheet" href="${staticUrl('app.css')}">
+</head>
+<body class="auth-page">
+<main class="auth-card">
+    <h1>確認公開分享</h1>
+    <p><strong>${escapeHtml(artifact.title)}</strong> · v${request.version}</p>
+    <p class="muted">確認後，任何拿到連結的人都可以閱讀最新版（唯讀），不需要登入。</p>
+    <a href="/a/${artifact.id}?v=${request.version}" target="_blank" rel="noopener noreferrer">先檢視內容 ↗</a>
+    <form id="confirm-public" method="POST" action="/api/confirm-public/${request.code}">
+      <label class="field" for="days">公開天數<input id="days" name="days" type="number" min="1" max="36500" step="1" value="${request.days ?? 30}" ${request.days === null ? 'disabled' : ''} required></label>
+      <label class="permanent-choice"><input id="permanent" name="permanent" type="checkbox" ${request.days === null ? 'checked' : ''}> 永久公開</label>
+      <p class="muted small">到期後自動回到私人。此確認連結只可使用一次。</p>
+      <button type="submit" class="button primary">確認公開</button>
+    </form>
+    <p id="status" role="status" class="muted"></p>
+    <a id="shared-link" hidden>開啟公開連結 ↗</a>
+</main>
+<script type="module" src="${staticUrl('confirm-public.js')}"></script>
+</body>
+</html>`
 }

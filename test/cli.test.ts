@@ -17,6 +17,7 @@ let store: ArtifactStore
 let auth: OwnerAuth
 let server: ServerType
 let url: string
+let dropCreateResponse = false
 
 type Run = { code: number; stdout: string; stderr: string }
 
@@ -49,7 +50,14 @@ before(async () => {
     public: { appPort: 0, contentPort: 0, appOrigin: 'https://pub.test', contentOrigin: 'https://pub-content.test' }
   }, { auth })
   await new Promise<void>((resolve) => {
-    server = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, (info) => {
+    server = serve({ fetch: async (request) => {
+      const response = await app.fetch(request)
+      if (dropCreateResponse && request.method === 'POST' && new URL(request.url).pathname === '/api/artifacts') {
+        dropCreateResponse = false
+        return new Response(null, { status: 502 })
+      }
+      return response
+    }, port: 0, hostname: '127.0.0.1' }, (info) => {
       url = `http://127.0.0.1:${info.port}`
       resolve()
     })
@@ -74,14 +82,36 @@ describe('login-link', () => {
   })
 })
 
+test('CLI persists the create key before a lost response and replays without making another artifact', async () => {
+  const folder = mkdtempSync(join(dir, 'retry-'))
+  writeFileSync(join(folder, 'index.md'), '# Retry')
+  const total = store.list().total
+  dropCreateResponse = true
+  assert.notEqual((await cli(['publish', folder])).code, 0)
+  assert.equal(store.list().total, total + 1)
+  const before = JSON.parse(readFileSync(join(dir, 'config', 'state.json'), 'utf8'))[folder]
+  assert.ok(before.pendingCreate.key)
+  const replay = await cli(['publish', folder, '--json'])
+  assert.equal(replay.code, 0, replay.stderr)
+  assert.equal(JSON.parse(replay.stdout).currentVersion, 1)
+  const after = JSON.parse(readFileSync(join(dir, 'config', 'state.json'), 'utf8'))[folder]
+  assert.equal(after.pendingCreate, undefined)
+  assert.equal(after.id, JSON.parse(replay.stdout).id)
+  assert.equal(store.list().total, total + 1)
+})
+
 describe('visibility', () => {
-  test('publish --public prints the public URL; visibility flips it; list marks public ones', async () => {
+  test('publish --public requests confirmation; visibility flips it; list marks public ones', async () => {
     const folder = mkdtempSync(join(dir, 'pub-'))
     writeFileSync(join(folder, 'index.md'), '# 公開\n')
     const first = await cli(['publish', folder, '--public'])
     assert.equal(first.code, 0, first.stderr)
     const id = /\/a\/([A-Za-z0-9_-]+)/.exec(first.stdout)![1]
-    assert.match(first.stdout, new RegExp(`public: https://pub\\.test/a/${id}`))
+    assert.match(first.stdout, /Public sharing is not confirmed/)
+    assert.equal(store.requireSummary(id).visibility, 'private')
+    const code = /confirm-public\/([A-Za-z0-9]+)/.exec(first.stdout)![1]
+    const confirmed = await fetch(`${url}/api/confirm-public/${code}`, { method: 'POST', headers: { origin: 'http://app.test', 'x-artifact-client': 'viewer', 'content-type': 'application/json' }, body: '{}' })
+    assert.equal(confirmed.status, 200)
     // A private one names where the owner reads it from anywhere, signed in.
     const hidden = mkdtempSync(join(dir, 'priv-'))
     writeFileSync(join(hidden, 'index.md'), '# 私人\n')
@@ -145,6 +175,7 @@ describe('visibility with a publish that cannot be public', () => {
     writeFileSync(join(folder, 'index.md'), '# a\n')
     const first = await cli(['publish', folder, '--public'])
     const id = /\/a\/([A-Za-z0-9_-]+)/.exec(first.stdout)![1]
+    store.confirmPublic(/confirm-public\/([A-Za-z0-9]+)/.exec(first.stdout)![1], undefined)
     const seen: string[] = []
     const stop = store.subscribe(id, (change) => { if (change.kind === 'version') seen.push(store.requireSummary(id).visibility) })
     writeFileSync(join(folder, 'index.md'), '# b\n')

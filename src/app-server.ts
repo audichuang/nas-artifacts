@@ -7,6 +7,8 @@ import { streamSSE } from 'hono/streaming'
 import {
   ArtifactError,
   LIMITS,
+  publicDays,
+  type PublicRequest,
   type ArtifactStore,
   type ArtifactSummary,
   type Capability,
@@ -15,7 +17,7 @@ import {
 import type { Config } from './config.ts'
 import { decodeRequestPath, isPptxPath, normalizeFilePath } from './file-paths.ts'
 import { sendAsset } from './assets.ts'
-import { galleryPage, notFoundPage, viewerPage } from './pages.ts'
+import { galleryPage, notFoundPage, viewerPage, publicConfirmationPage } from './pages.ts'
 import { isSlidesPath, renderSlides } from './slides.ts'
 import { deckToPptx } from './slides-pptx.ts'
 import { mountOfficeEditor } from './office-editor.ts'
@@ -108,6 +110,9 @@ export function createAppServer(store: ArtifactStore, config: Config, options: A
     signInUrl: config.public ? `${config.public.appOrigin}/a/${summary.id}` : null
   })
   const present = (summary: ArtifactSummary) => ({ ...summary, ...urls(summary) })
+  const pending = (request: PublicRequest) => ({ confirmationUrl: `${config.appOrigin}/confirm-public/${request.code}`,
+    signInConfirmationUrl: config.public ? `${config.public.appOrigin}/confirm-public/${request.code}` : null,
+    confirmationExpiresAt: request.expiresAt, message: 'Public sharing is not confirmed. Give the confirmation URL to the owner.' })
 
   const isPublisher = (c: Context): boolean => {
     const header = c.req.header('authorization') ?? ''
@@ -142,7 +147,7 @@ export function createAppServer(store: ArtifactStore, config: Config, options: A
   app.use('*', async (c, next) => {
     await next()
     c.header('X-Content-Type-Options', 'nosniff')
-    c.header('Referrer-Policy', 'same-origin')
+    c.header('Referrer-Policy', c.req.path.startsWith('/confirm-public/') ? 'no-referrer' : 'same-origin')
     c.header('X-Frame-Options', 'DENY')
   })
 
@@ -197,6 +202,19 @@ export function createAppServer(store: ArtifactStore, config: Config, options: A
     const grant = owner ? owner.auth.contentToken(detail.id) : null
     return c.html(viewerPage(config, detail, version, path, grant ? { contentBase: `${config.contentOrigin}/t/${grant.token}`, expiresAt: grant.expiresAt } : undefined))
   })
+  app.get('/confirm-public/:code', (c) => {
+    c.header('Cache-Control', 'no-store')
+    c.header('Content-Security-Policy', "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+    const request = store.publicRequest(c.req.param('code'))
+    return c.html(publicConfirmationPage(store.requireSummary(request.id), request))
+  })
+  app.post('/api/confirm-public/:code', async (c) => {
+    if (c.req.header('authorization') || c.req.header(VIEWER_HEADER) !== 'viewer' || c.req.header('origin') !== config.appOrigin) {
+      throw new ArtifactError(403, 'forbidden', 'Confirm sharing from the owner browser.')
+    }
+    const body = await jsonBody(c)
+    return c.json(present(store.confirmPublic(c.req.param('code'), body.days)))
+  })
   app.get('/static/:name', (c) => {
     const name = c.req.param('name')
     if (!/^[a-z0-9-]+\.(css|js|svg)$/.test(name)) {
@@ -236,7 +254,7 @@ export function createAppServer(store: ArtifactStore, config: Config, options: A
       capabilities: optionalStringArray(body.capabilities, 'capabilities'),
       source: body.source,
       files: parseFiles(body.files)
-    })
+    }, { key: c.req.header('Idempotency-Key') })
     return c.json(present(summary), 201)
   })
 
@@ -272,13 +290,14 @@ export function createAppServer(store: ArtifactStore, config: Config, options: A
   app.patch('/api/artifacts/:id', async (c) => {
     const id = c.req.param('id')
     const body = await jsonBody(c)
-    // Publishing to the internet is the publisher's call, never a viewer's.
+    // The publisher can request public sharing, but only the owner page confirms it.
     if (body.visibility !== undefined) {
       requirePublisher(c)
       if (body.visibility !== 'public' && body.visibility !== 'private') {
         throw new ArtifactError(400, 'invalid_field', 'visibility is "public" or "private".')
       }
-      return c.json(present(store.setVisibility(id, body.visibility)))
+      if (body.visibility === 'public') return c.json({ ...present(store.requireSummary(id)), ...pending(store.requestPublic(id, publicDays(body.days))) }, 202)
+      return c.json(present(store.setVisibility(id, 'private')))
     }
     requireCaller(c, id)
     if (typeof body.pinned !== 'boolean') {

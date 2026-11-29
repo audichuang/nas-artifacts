@@ -145,6 +145,20 @@ describe('the public app gate', () => {
     assert.equal((await publicApp.request(`${PUBLIC_APP}/api/artifacts/${id}`, { method: 'DELETE', headers: tokenOnly })).status, 404)
   })
 
+  test('only an authenticated owner can confirm an existing public request on the public listener', async () => {
+    const { id } = store.publish({ title: 'Owner sharing', files: { 'index.md': { content: Buffer.from('# x') } } })
+    const request = store.requestPublic(id)
+    const path = `/confirm-public/${request.code}`
+    assert.equal((await publicApp.request(`${PUBLIC_APP}${path}`)).status, 404)
+    assert.equal((await publicApp.request(`${PUBLIC_APP}${path}`, { headers: { cookie } })).status, 200)
+    const post = (headers: Record<string, string>) => publicApp.request(`${PUBLIC_APP}/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: PUBLIC_APP, ...headers }, body: '{}' })
+    assert.equal((await post({ 'x-artifact-client': 'viewer' })).status, 404)
+    assert.equal((await post({ cookie })).status, 403)
+    assert.equal((await post({ cookie, 'x-artifact-client': 'viewer' })).status, 200)
+    assert.equal(store.requireSummary(id).visibility, 'public')
+    assert.equal((await post({ cookie, 'x-artifact-client': 'viewer' })).status, 404)
+  })
+
   test('signed-in writes still need the viewer header', async () => {
     const { id } = store.publish({ title: 'Comment', files: { 'index.md': { content: Buffer.from('# c\n') } } })
     const post = (extra: Record<string, string>) =>

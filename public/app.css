@@ -307,7 +307,7 @@ body.public-view { display: flex; flex-direction: column; height: 100dvh; overfl
 /* 公開 sits outside the viewer bar, pinned where the bar's right end is: a page can slide that bar away on
    phones (AGENTS.md), and the visibility mark must stay in view. The bar keeps room for it at its right end;
    with the bar away, the frame starts below a strip that holds the chip, so the chip never covers the page. */
-:root { --chip-w: 56px; --chip-strip: 46px; }
+:root { --chip-w: 140px; --chip-strip: 46px; }
 #public-link { position: fixed; top: 9px; right: 16px; z-index: 3; min-width: var(--chip-w); }
 body:has(#public-link:not([hidden])) .viewer-bar { padding-right: calc(16px + var(--chip-w) + 10px); }
 @media (max-width: 720px) {
@@ -331,3 +331,10 @@ body.auth-page { display: flex; justify-content: center; align-items: flex-start
 .auth-card.account { max-width: 560px; }
 .plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .row-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Sharing confirmation reuses the account card and native form controls. */
+#confirm-public { display: grid; gap: 12px; }
+#confirm-public[hidden] { display: none; }
+#confirm-public input[type="number"] { font: inherit; min-height: 48px; padding: 9px 14px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-2); color: var(--text); }
+.permanent-choice { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+#confirm-public button { min-height: 48px; }

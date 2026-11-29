@@ -1209,6 +1209,33 @@ for (const [name, body] of Object.entries(EXFIL_PAGES)) {
   })
 }
 
+test('the confirmation page opens sharing only after a browser submission and displays its expiry', { skip: !chromiumPath && 'no Chromium found' }, async () => {
+  const { id } = store.publish({ title: '待確認分享', files: { 'index.md': { content: Buffer.from('# x') } } })
+  const app = `http://localhost:${APP_PORT}`
+  const publicApp = `http://localhost:${PUBLIC_APP_PORT}`
+  const response = await fetch(`${app}/api/artifacts/${id}`, { method: 'PATCH', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ visibility: 'public' }) })
+  assert.equal(response.status, 202)
+  const pending = await response.json() as { confirmationUrl: string }
+  const owner = await browser.newPage()
+  try {
+    assert.equal((await fetch(`${publicApp}/a/${id}`)).status, 404)
+    await owner.goto(pending.confirmationUrl)
+    assert.equal(await owner.locator('#days').inputValue(), '30')
+    assert.equal(store.requireSummary(id).visibility, 'private')
+    await owner.locator('#days').fill('5')
+    await owner.getByRole('button', { name: '確認公開' }).click()
+    await owner.locator('#shared-link').waitFor({ state: 'visible' })
+    assert.equal((await fetch(`${publicApp}/a/${id}`)).status, 200)
+    await owner.goto(`${app}/`)
+    const badge = owner.locator('.card', { hasText: '待確認分享' }).locator('.public-mark')
+    await badge.waitFor()
+    assert.match(await badge.textContent() ?? '', /公開至/)
+    await owner.goto(`${app}/a/${id}`)
+    await owner.locator('#public-link').waitFor()
+    assert.match(await owner.locator('#public-link').textContent() ?? '', /公開至/)
+  } finally { await owner.close() }
+})
+
 test('the tailnet gallery and viewer show which artifacts are public, with the public link', { skip: !chromiumPath && 'no Chromium found' }, async () => {
   const shared = store.publish({ title: '已公開的報告', files: { 'index.md': { content: Buffer.from('# x\n') } } })
   store.setVisibility(shared.id, 'public')

@@ -7,14 +7,15 @@ const frame = document.getElementById('frame')
 const versionSelect = document.getElementById('version')
 const titleEl = document.getElementById('title')
 const publicLink = document.getElementById('public-link')
-function syncPublicLink(url) {
+function syncPublicLink(url, expiresAt) {
   publicLink.hidden = !url
   if (url) {
     publicLink.href = url
+    publicLink.textContent = expiresAt ? `公開至 ${new Date(expiresAt).toLocaleDateString('zh-TW')}` : '永久公開'
     publicLink.title = `任何人拿到連結都能看(唯讀):${url}`
   }
 }
-syncPublicLink(data.publicUrl)
+syncPublicLink(data.publicUrl, artifact.publicExpiresAt)
 const fullscreenButton = document.getElementById('fullscreen')
 const pinButton = document.getElementById('pin')
 const toastEl = document.getElementById('toast')
@@ -258,7 +259,7 @@ function versionLabel(v) {
 
 async function refreshArtifact() {
   artifact = await api('')
-  syncPublicLink(artifact.publicUrl)
+  syncPublicLink(artifact.publicUrl, artifact.publicExpiresAt)
   renderVersions()
   syncChangesButton()
   pinButton.setAttribute('aria-pressed', String(artifact.pinned))

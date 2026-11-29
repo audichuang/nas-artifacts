@@ -282,6 +282,19 @@ describe('tokens', () => {
 })
 
 describe('tools', () => {
+  test('keyed MCP publish replays the same pending request and rejects changed content', async () => {
+    const { access_token: token } = await signIn()
+    const input = { title: 'Retry', visibility: 'public', idempotencyKey: 'mcp-retry', files: [{ path: 'index.md', content: '# one' }] }
+    const first = await call(token, 'publish', input)
+    const again = await call(token, 'publish', input)
+    assert.equal(first.isError, false)
+    assert.equal(first.value.visibility, 'private')
+    assert.equal(first.value.publicUrl, null)
+    assert.match(first.value.confirmationUrl, /confirm-public\//)
+    assert.deepEqual(again.value, first.value)
+    assert.equal((await call(token, 'publish', { ...input, title: 'Changed' })).value.error.code, 'idempotency_conflict')
+  })
+
   test('publish, read, update with baseVersion, conflict with changedFiles, visibility, comments, delete', async () => {
     const { access_token: token } = await signIn()
     const init = await rpc(token, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })
@@ -323,7 +336,10 @@ describe('tools', () => {
     assert.equal(store.requireSummary(id).currentVersion, 2)
 
     const shared = await call(token, 'set_visibility', { id, visibility: 'public' })
-    assert.equal(shared.value.publicUrl, `${APP}/a/${id}`)
+    assert.equal(shared.value.publicUrl, null)
+    assert.equal(shared.value.visibility, 'private')
+    assert.match(shared.value.confirmationUrl, /confirm-public\//)
+    assert.equal(store.requireSummary(id).visibility, 'private')
 
     store.addComment(id, { author: '讀者', body: '第二段有錯字' })
     const comments = await call(token, 'comments', { id, open_only: true })

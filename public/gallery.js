@@ -44,7 +44,7 @@ function card(artifact) {
   if (artifact.visibility === 'public') {
     const badge = document.createElement('span')
     badge.className = 'public-mark'
-    badge.textContent = '公開'
+    badge.textContent = artifact.publicExpiresAt ? `公開至 ${new Date(artifact.publicExpiresAt).toLocaleDateString('zh-TW')}` : '永久公開'
     badge.title = '任何人拿到連結都能看(唯讀)'
     head.append(badge)
   }

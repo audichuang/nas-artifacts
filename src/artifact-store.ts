@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -53,12 +53,23 @@ export type ArtifactSummary = {
   pinned: boolean
   /** 'public': anyone with the link may view it on the public origins. New artifacts are private. */
   visibility: Visibility
+  publicExpiresAt: string | null
   source: Source | null
   createdAt: string
   updatedAt: string
 }
 
 export type Visibility = 'public' | 'private'
+export type PublicRequest = { code: string; id: string; version: number; days: number | null; expiresAt: string }
+export type PublishResult = ArtifactSummary & { confirmation?: PublicRequest }
+const DAY = 86400000
+export function publicDays(value: unknown = 30): number | null {
+  if (value === null) return null
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 36500) {
+    throw new ArtifactError(400, 'invalid_duration', 'Public duration must be 1–36500 days, or null for permanent.')
+  }
+  return value
+}
 
 export type FileChange = {
   path: string
@@ -389,6 +400,14 @@ export class ArtifactStore {
       this.addColumn(table, 'source_path', 'TEXT')
     }
     this.addColumn('artifacts', 'visibility', "TEXT NOT NULL DEFAULT 'private'")
+    this.addColumn('artifacts', 'public_expires_at', 'TEXT')
+    this.db.exec(`CREATE TABLE IF NOT EXISTS create_receipts (
+      key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, result TEXT NOT NULL, expires_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS public_requests (
+      code TEXT PRIMARY KEY, artifact_id TEXT UNIQUE NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL, days INTEGER, expires_at TEXT NOT NULL
+    )`)
     this.db.exec(`CREATE TABLE IF NOT EXISTS search_text (
       artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id) ON DELETE CASCADE,
       version INTEGER NOT NULL,
@@ -532,7 +551,7 @@ export class ArtifactStore {
     }
   }
 
-  publish(input: PublishInput): ArtifactSummary {
+  publish(input: PublishInput, options: { key?: string; publicDays?: number | null } = {}): PublishResult {
     const title = requireText(input.title, 'title', 200)
     const description = optionalText(input.description, 'description', 1000)
     const icon = optionalText(input.icon, 'icon', 40)
@@ -541,9 +560,23 @@ export class ArtifactStore {
     const source = parseSource(input.source)
     const { files, bodies } = this.planFiles({}, input.files ?? {})
     const entry = chooseEntry(files, input.entry)
-    const id = newId(12)
+    const key = options.key
     const at = now()
-    this.commitWithBlobs(bodies, () => this.transaction(() => {
+    const fingerprint = createHash('sha256').update(JSON.stringify({ title, description, icon, label, capabilities, source, entry,
+      files: Object.entries(files).sort(([a], [b]) => a.localeCompare(b)), publicDays: options.publicDays })).digest('hex')
+    if (key !== undefined) {
+      if (!key || key.length > 256) throw new ArtifactError(400, 'invalid_idempotency_key', 'Use a nonempty idempotency key of at most 256 characters.')
+      this.db.prepare('DELETE FROM create_receipts WHERE expires_at <= ?').run(at)
+      const receipt = this.db.prepare('SELECT fingerprint, result FROM create_receipts WHERE key = ?').get(key)
+      if (receipt) {
+        if (receipt.fingerprint !== fingerprint) throw new ArtifactError(409, 'idempotency_conflict', 'This key was already used for different content.')
+        const result = JSON.parse(String(receipt.result)) as PublishResult
+        this.requireSummary(result.id) // Deletion must not resurrect an artifact on replay.
+        return result
+      }
+    }
+    const id = newId(12)
+    return this.commitWithBlobs(bodies, () => this.transaction(() => {
       this.db
         .prepare(`INSERT INTO artifacts (id, title, description, icon, entry, current_version, capabilities, source_host, source_path, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`)
@@ -553,8 +586,11 @@ export class ArtifactStore {
           VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(id, label, title, description, entry, JSON.stringify(files), source?.host ?? null, source?.path ?? null, at)
       this.indexText(id, 1)
+      const result: PublishResult = this.requireSummary(id)
+      if (options.publicDays !== undefined) result.confirmation = this.requestPublic(id, options.publicDays)
+      if (key !== undefined) this.db.prepare('INSERT INTO create_receipts VALUES (?, ?, ?, ?)').run(key, fingerprint, JSON.stringify(result), new Date(Date.now() + 7 * DAY).toISOString())
+      return result
     }))
-    return this.requireSummary(id)
   }
 
   update(id: string, input: UpdateInput): ArtifactSummary {
@@ -649,13 +685,46 @@ export class ArtifactStore {
   }
 
   /** Public pages run without any write path, so a page that declares capabilities stays private. */
-  setVisibility(id: string, visibility: Visibility): ArtifactSummary {
+  setVisibility(id: string, visibility: Visibility, days: number | null = null): ArtifactSummary {
+    return this.transaction(() => this.applyVisibility(id, visibility, days))
+  }
+
+  private applyVisibility(id: string, visibility: Visibility, days: number | null): ArtifactSummary {
     const summary = this.requireSummary(id)
     if (visibility === 'public' && summary.capabilities.length > 0) {
       throw new ArtifactError(409, 'has_capabilities', `This artifact declares ${summary.capabilities.join(', ')}; public pages are read-only, so it cannot be made public.`)
     }
-    this.db.prepare('UPDATE artifacts SET visibility = ? WHERE id = ?').run(visibility, id)
+    this.db.prepare('UPDATE artifacts SET visibility = ?, public_expires_at = ? WHERE id = ?').run(visibility, visibility === 'public' && days !== null ? new Date(Date.now() + publicDays(days)! * DAY).toISOString() : null, id)
+    this.db.prepare('DELETE FROM public_requests WHERE artifact_id = ?').run(id)
     return this.requireSummary(id)
+  }
+
+  requestPublic(id: string, days: number | null = 30): PublicRequest {
+    days = publicDays(days)
+    const summary = this.requireSummary(id)
+    if (summary.capabilities.length) throw new ArtifactError(409, 'has_capabilities', 'Public pages are read-only: pages with capabilities cannot be public.')
+    const previous = this.db.prepare('SELECT * FROM public_requests WHERE artifact_id = ?').get(id)
+    if (previous && String(previous.expires_at) > now() && previous.version === summary.currentVersion && previous.days === days) {
+      return this.publicRequest(String(previous.code))
+    }
+    const request = { code: newId(32), id, version: summary.currentVersion, days, expiresAt: new Date(Date.now() + DAY).toISOString() }
+    this.db.prepare('INSERT OR REPLACE INTO public_requests VALUES (?, ?, ?, ?, ?)').run(request.code, id, request.version, days, request.expiresAt)
+    return request
+  }
+
+  publicRequest(code: string): PublicRequest {
+    const row = this.db.prepare('SELECT * FROM public_requests WHERE code = ? AND expires_at > ?').get(code, now())
+    if (!row) throw new ArtifactError(404, 'request_not_found', 'Public confirmation expired or already used.')
+    const summary = this.requireSummary(String(row.artifact_id))
+    if (summary.currentVersion !== row.version || summary.capabilities.length) throw new ArtifactError(409, 'request_changed', 'Artifact changed; request a new confirmation.')
+    return { code, id: summary.id, version: summary.currentVersion, days: row.days === null ? null : Number(row.days), expiresAt: String(row.expires_at) }
+  }
+
+  confirmPublic(code: string, days: unknown): ArtifactSummary {
+    return this.transaction(() => {
+      const request = this.publicRequest(code)
+      return this.applyVisibility(request.id, 'public', publicDays(days === undefined ? request.days : days))
+    })
   }
 
   /** What the public origins may serve: public, and no capabilities (checked again in case of an old row). */
@@ -677,8 +746,12 @@ export class ArtifactStore {
         UNION SELECT sha256 FROM assets WHERE artifact_id = ?`)
       .all(id, id)
       .map((row) => String(row.sha256))
-    this.db.prepare('DELETE FROM artifacts WHERE id = ?').run(id)
-    this.emit(id, { kind: 'deleted' })
+    this.transaction(() => {
+      // Keep only the receipt's tombstone until its retention ends: a retry must not recreate a deleted page.
+      this.db.prepare("UPDATE create_receipts SET result = json_object('id', ?) WHERE json_extract(result, '$.id') = ?").run(id, id)
+      this.db.prepare('DELETE FROM artifacts WHERE id = ?').run(id)
+      this.emit(id, { kind: 'deleted' })
+    })
     this.removeUnreferenced(candidates)
   }
 
@@ -759,6 +832,10 @@ export class ArtifactStore {
   }
 
   private summaryFromRow(row: Record<string, unknown>): ArtifactSummary {
+    const expires = row.public_expires_at === null ? null : String(row.public_expires_at)
+    const expired = row.visibility === 'public' && expires !== null && expires <= now()
+    if (expired) this.db.prepare("UPDATE artifacts SET visibility = 'private', public_expires_at = NULL WHERE id = ?").run(String(row.id))
+    const isPublic = row.visibility === 'public' && !expired
     return {
       id: String(row.id),
       title: String(row.title),
@@ -768,7 +845,8 @@ export class ArtifactStore {
       currentVersion: Number(row.current_version),
       capabilities: JSON.parse(String(row.capabilities)) as Capability[],
       pinned: Number(row.pinned) === 1,
-      visibility: row.visibility === 'public' ? 'public' : 'private',
+      visibility: isPublic ? 'public' : 'private',
+      publicExpiresAt: isPublic ? expires : null,
       source: sourceFromRow(row),
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at)

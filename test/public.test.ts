@@ -49,6 +49,16 @@ const setVisibility = (id: string, visibility: string, token: string | null = TO
     body: JSON.stringify({ visibility })
   })
 
+const confirm = (url: string, days?: number | null, headers: Record<string, string> = {}) =>
+  app.request(`http://app.test/api${new URL(url).pathname}`, { method: 'POST', headers: { origin: 'http://app.test', 'x-artifact-client': 'viewer', 'content-type': 'application/json', ...headers }, body: JSON.stringify({ days }) })
+
+async function share(id: string) {
+  const response = await setVisibility(id, 'public')
+  assert.equal(response.status, 202)
+  const pending = await response.json() as { confirmationUrl: string }
+  assert.equal((await confirm(pending.confirmationUrl)).status, 200)
+}
+
 const page = (id: string, path = '') => publicContent.request(`${PUBLIC_CONTENT}/a/${id}/v/1/${path}`)
 
 describe('visibility', () => {
@@ -68,18 +78,60 @@ describe('visibility', () => {
     assert.equal(viewerTry.status, 401)
     assert.equal((await setVisibility(id, 'everyone')).status, 400)
     const made = await setVisibility(id, 'public')
-    assert.equal(made.status, 200)
-    assert.equal(((await made.json()) as { visibility: string }).visibility, 'public')
+    assert.equal(made.status, 202)
+    const pending = await made.json() as { visibility: string; confirmationUrl: string }
+    assert.equal(pending.visibility, 'private')
+    assert.equal((await page(id)).status, 404)
 
+    assert.equal((await app.request(pending.confirmationUrl)).status, 200)
+    assert.equal((await confirm(pending.confirmationUrl, undefined, { authorization: `Bearer ${TOKEN}` })).status, 403)
+    assert.equal((await confirm(pending.confirmationUrl)).status, 200)
+    assert.equal((await confirm(pending.confirmationUrl)).status, 404)
     const shown = await page(id)
     assert.equal(shown.status, 200)
     assert.match(await shown.text(), /報告/)
     assert.equal((await page(id, 'pic.png')).status, 200)
   })
 
+  test('sharing expires at the requested time on all listeners; an expired request cannot open it', async (t) => {
+    const { id } = store.publish({ title: 'Expiring', files: { 'index.md': { content: Buffer.from('# x') } } })
+    const pending = await (await setVisibility(id, 'public')).json() as { confirmationUrl: string }
+    const start = Date.now()
+    t.mock.timers.enable({ apis: ['Date'], now: start })
+    const confirmed = await confirm(pending.confirmationUrl, 2)
+    assert.equal(confirmed.status, 200)
+    assert.equal(store.requireSummary(id).publicExpiresAt, new Date(start + 2 * 86400000).toISOString())
+    assert.equal((await page(id)).status, 200)
+    t.mock.timers.tick(2 * 86400000)
+    assert.equal(store.requireSummary(id).visibility, 'private')
+    assert.equal(store.list().artifacts.find((a) => a.id === id)?.visibility, 'private')
+    assert.equal((await page(id)).status, 404)
+    assert.equal((await publicApp.request(`${PUBLIC_APP}/a/${id}`)).status, 404)
+    assert.equal((await publicApp.request(`${PUBLIC_APP}/api/artifacts/${id}/files/index.md`)).status, 404)
+    const again = await (await setVisibility(id, 'public')).json() as { confirmationUrl: string }
+    t.mock.timers.tick(86400000)
+    assert.equal((await confirm(again.confirmationUrl, null)).status, 404)
+    const permanent = await (await setVisibility(id, 'public')).json() as { confirmationUrl: string }
+    assert.equal((await confirm(permanent.confirmationUrl, null)).status, 200)
+    t.mock.timers.tick(365 * 86400000)
+    assert.equal(store.requireSummary(id).visibility, 'public')
+    assert.equal(store.requireSummary(id).publicExpiresAt, null)
+    t.mock.timers.reset()
+  })
+
+  test('a changed version or closing sharing invalidates a pending confirmation', async () => {
+    const { id } = store.publish({ title: 'Pending', files: { 'index.md': { content: Buffer.from('# x') } } })
+    const request = await (await setVisibility(id, 'public')).json() as { confirmationUrl: string }
+    store.update(id, { baseVersion: 1, files: {} })
+    assert.equal((await confirm(request.confirmationUrl)).status, 409)
+    const newer = await (await setVisibility(id, 'public')).json() as { confirmationUrl: string }
+    await setVisibility(id, 'private')
+    assert.equal((await confirm(newer.confirmationUrl)).status, 404)
+  })
+
   test('a public page is served for the public origins and never cached as public', async () => {
     const { id } = store.publish({ title: 'Cached', files: { 'index.html': { content: Buffer.from('<!doctype html><img src="pic.png">') }, 'pic.png': { content: PNG } } })
-    await setVisibility(id, 'public')
+    await share(id)
     for (const path of ['', 'pic.png']) {
       const response = await page(id, path)
       assert.equal(response.status, 200, path)
@@ -100,7 +152,7 @@ describe('visibility', () => {
 
   test('making a page private again closes its public URLs at once', async () => {
     const { id } = store.publish({ title: 'Flip', files: { 'index.md': { content: Buffer.from('# x\n') }, 'pic.png': { content: PNG } } })
-    await setVisibility(id, 'public')
+    await share(id)
     assert.equal((await page(id, 'pic.png')).status, 200)
     assert.equal((await setVisibility(id, 'private')).status, 200)
     assert.equal((await page(id, 'pic.png')).status, 404)
@@ -116,7 +168,7 @@ describe('visibility', () => {
     assert.equal(((await refused.json()) as { error: { code: string } }).error.code, 'has_capabilities')
 
     const plain = store.publish({ title: 'Plain', files: { 'index.html': { content: Buffer.from('<p>x</p>') } } })
-    await setVisibility(plain.id, 'public')
+    await share(plain.id)
     const gain = await app.request(`http://app.test/api/artifacts/${plain.id}`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
@@ -141,7 +193,7 @@ describe('public content gate', () => {
   test('only the current version of a public artifact is public', async () => {
     const { id } = store.publish({ title: 'Draft', files: { 'index.md': { content: Buffer.from('# internal draft\n') } } })
     store.update(id, { files: { 'index.md': { content: Buffer.from('# shared\n') } }, baseVersion: 1 })
-    await setVisibility(id, 'public')
+    await share(id)
     assert.equal((await publicContent.request(`${PUBLIC_CONTENT}/a/${id}/v/1/`)).status, 404)
     assert.match(await (await publicContent.request(`${PUBLIC_CONTENT}/a/${id}/v/2/`)).text(), /shared/)
     assert.equal((await publicApp.request(`${PUBLIC_APP}/a/${id}?v=1`)).status, 404)
@@ -160,7 +212,7 @@ describe('public app', () => {
       source: { host: 'Audi的Mac mini', path: '/Users/me/secret-project' },
       files: { 'index.md': { content: Buffer.from('# 公開報告\n') } }
     })
-    await setVisibility(id, 'public')
+    await share(id)
     const response = await publicApp.request(`${PUBLIC_APP}/a/${id}`)
     assert.equal(response.status, 200)
     const html = await response.text()
@@ -187,7 +239,7 @@ describe('public app', () => {
 
   test('everything but viewing is absent from the public app', async () => {
     const { id } = store.publish({ title: 'Closed', files: { 'index.md': { content: Buffer.from('# x\n') } } })
-    await setVisibility(id, 'public')
+    await share(id)
     const closed: [string, string][] = [
       ['GET', '/'],
       ['GET', '/api/artifacts'],

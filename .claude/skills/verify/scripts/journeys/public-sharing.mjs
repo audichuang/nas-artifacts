@@ -32,8 +32,16 @@ try {
   const closedFile = await page.request.get(`${V.publicContent}/a/${art.id}/v/1/index.md`)
   c.ok(closedFile.status() === 404, 'private file on the public content listener: 404', closedFile.status())
 
-  const made = cli(F, ['visibility', art.id, 'public'])
-  c.ok(made.code === 0 && made.stdout.includes(`is public: ${publicUrl}`), 'artifact visibility public prints the public URL', made.stdout.trim())
+  const made = JSON.parse(cli(F, ['visibility', art.id, 'public', '--json']).stdout)
+  c.ok(made.visibility === 'private' && made.confirmationUrl && (await page.request.get(publicUrl)).status() === 404, 'requesting public sharing leaves the anonymous URL closed')
+  const confirmation = await browser.newPage({ viewport: { width: 1100, height: 760 } })
+  await confirmation.goto(made.confirmationUrl)
+  c.ok(await confirmation.locator('#days').inputValue() === '30', 'confirmation defaults to 30 days')
+  await shot(confirmation, F, '01b-confirmation')
+  await confirmation.getByRole('button', { name: '確認公開' }).click()
+  await confirmation.locator('#shared-link').waitFor({ state: 'visible' })
+  c.ok(await confirmation.locator('#shared-link').getAttribute('href') === publicUrl, 'owner confirms and receives the public URL')
+  await confirmation.close()
   c.ok(cli(F, ['list']).stdout.split('\n').some((l) => l.startsWith(art.id) && l.includes('[public]')), 'artifact list marks it [public]')
 
   const open = await page.goto(publicUrl)

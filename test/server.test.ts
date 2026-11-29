@@ -59,6 +59,42 @@ after(() => {
 })
 
 describe('publishing', () => {
+  test('create receipt replays the original version and rejects changed content', async () => {
+    const send = (content: string) => app.request('http://app.test/api/artifacts', {
+      method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', 'Idempotency-Key': 'create-retry' },
+      body: JSON.stringify({ title: 'Replay', files: { 'index.md': { content } } })
+    })
+    const first = await (await send('# one')).json() as { id: string; currentVersion: number }
+    const total = store.list().total
+    store.update(first.id, { baseVersion: 1, files: {} })
+    const replay = await (await send('# one')).json() as { id: string; currentVersion: number }
+    assert.equal(replay.id, first.id)
+    assert.equal(replay.currentVersion, 1)
+    assert.equal((await send('# different')).status, 409)
+    assert.equal(store.list().total, total)
+  })
+
+  test('create receipts survive restarting the store and expire after seven days', (t) => {
+    const data = mkdtempSync(join(tmpdir(), 'artifacts-receipt-'))
+    const input = { title: 'Persistent', files: { 'index.md': { content: Buffer.from('# x') } } }
+    let scratch = new ArtifactStore(data)
+    try {
+      const first = scratch.publish(input, { key: 'persistent' })
+      scratch.close()
+      scratch = new ArtifactStore(data)
+      assert.deepEqual(scratch.publish(input, { key: 'persistent' }), first)
+      scratch.delete(first.id)
+      assert.throws(() => scratch.publish(input, { key: 'persistent' }), /No artifact/)
+      t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+      t.mock.timers.tick(7 * 86400000)
+      assert.notEqual(scratch.publish(input, { key: 'persistent' }).id, first.id)
+    } finally {
+      t.mock.timers.reset()
+      scratch.close()
+      rmSync(data, { recursive: true, force: true })
+    }
+  })
+
   test('republishing keeps the URL, versions are immutable, and files left out are kept', async () => {
     const { id } = await publish({ 'index.html': '<p>one</p>', 'a.css': 'a{}' })
     const update = await call(`/api/artifacts/${id}`, {

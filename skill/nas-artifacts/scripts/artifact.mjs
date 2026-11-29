@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // artifact — publish and manage pages on a nas-artifacts server. Zero dependencies; Node 20+.
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
@@ -21,8 +21,9 @@ const USAGE = `artifact <command> [options]
       --id ID            update this artifact instead of the one remembered for the path
       --new              always create a new artifact
       --force            overwrite newer remote changes (default: stop on a conflict)
-      --public | --private  who may open it: public = anyone with the link, read-only (default: private;
+      --public | --private  who may open it: public = request owner confirmation (default: private;
                          a later publish without either flag keeps the current setting)
+      --days N|permanent  public duration to propose (default 30 days)
   checkout <id|url> [dir]  download the current version into dir (default ./<id>) and remember it,
                          so the next publish from dir sends only your changes; --force reuses a non-empty dir
   list [--q TEXT]        list artifacts ([public] marks the ones anyone with the link may open)
@@ -306,13 +307,26 @@ function reportConflict(conflict, id, recordedVersion) {
   process.exit(1)
 }
 
+function duration(value) {
+  if (value === undefined) return undefined
+  if (value === 'permanent') return null
+  const days = Number(value)
+  if (!Number.isInteger(days) || days < 1 || days > 36500) fail('--days must be 1–36500 or permanent')
+  return days
+}
+
+function confirmationText(result) {
+  return `Public sharing is not confirmed. Give the owner this confirmation URL: ${result.confirmationUrl}${result.signInConfirmationUrl && result.signInConfirmationUrl !== result.confirmationUrl ? `\nanywhere (sign in to confirm): ${result.signInConfirmationUrl}` : ''}`
+}
+
 async function publish(target, values) {
+  duration(values.days)
   const source = resolve(target)
   if (!existsSync(source)) fail(`${target} does not exist`)
   const paths = collectFiles(source)
   if (Object.keys(paths).length === 0) fail(`${target} has no files to publish`)
   const state = readJson(STATE_FILE, {})
-  const knownId = values.new ? undefined : values.id ?? state[source]?.id
+  const knownId = values.new || state[source]?.pendingCreate ? undefined : values.id ?? state[source]?.id
   const assetRefs = []
   const warnings = checkFiles(paths, assetRefs)
   await checkAssets(assetRefs, knownId ?? null, warnings)
@@ -359,17 +373,26 @@ async function publish(target, values) {
   }
   if (!result) {
     const title = values.title ?? guessTitle(paths, values.entry) ?? basename(source).replace(/\.(pptx|pptm|ppsx|ppsm|potx|potm|ppt|docx|docm|dotx|dotm|doc|xlsx|xlsm|xltx|xltm|xls)$/i, '')
-    result = await api('/api/artifacts', { method: 'POST', auth: true, json: { ...common, title, files: encode(Object.keys(paths)) } })
+    let pending
+    updateState((latest) => {
+      pending = latest[source]?.pendingCreate ?? { key: randomUUID(), at: Date.now(), server: settings().url }
+      latest[source] = { ...latest[source], pendingCreate: pending }
+    })
+    if (pending.server !== settings().url || Date.now() - pending.at >= 7 * 86400000) {
+      fail('pending create is for another server or older than 7 days; check the server for the artifact before clearing the pendingCreate state entry')
+    }
+    result = await api('/api/artifacts', { method: 'POST', auth: true, headers: { 'Idempotency-Key': pending.key }, json: { ...common, title, files: encode(Object.keys(paths)) } })
   }
+  if (!result?.id) fail('create response was incomplete; retry the same publish')
   const recordedNow = { id: result.id, url: result.url, version: result.currentVersion, files: hashes }
   updateState((latest) => {
     latest[source] = recordedNow
   })
   // After the state is saved: a refused change must not make the next publish start a new artifact.
   if (values.public || (values.private && result.visibility !== 'private')) {
-    result = await api(`/api/artifacts/${encodeURIComponent(result.id)}`, { method: 'PATCH', auth: true, json: { visibility: values.public ? 'public' : 'private' } })
+    result = await api(`/api/artifacts/${encodeURIComponent(result.id)}`, { method: 'PATCH', auth: true, json: { visibility: values.public ? 'public' : 'private', days: duration(values.days) } })
   }
-  print(values.json ? { ...result, warnings } : result, values.json, (r) => `${r.url}  (v${r.currentVersion}${r.currentVersion > 1 ? ', same URL' : ''})${r.publicUrl ? `\npublic: ${r.publicUrl}` : r.signInUrl ? `\nanywhere (sign in): ${r.signInUrl}` : ''}`)
+  print(values.json ? { ...result, warnings } : result, values.json, (r) => `${r.url}  (v${r.currentVersion}${r.currentVersion > 1 ? ', same URL' : ''})${r.confirmationUrl ? `\n${confirmationText(r)}` : r.publicUrl ? `\npublic: ${r.publicUrl}` : r.signInUrl ? `\nanywhere (sign in): ${r.signInUrl}` : ''}`)
 }
 
 async function checkout(target, dirArg, values) {
@@ -498,6 +521,7 @@ async function main() {
       new: { type: 'boolean' },
       force: { type: 'boolean' },
       public: { type: 'boolean' },
+      days: { type: 'string' },
       private: { type: 'boolean' },
       q: { type: 'string' },
       v: { type: 'string' },
@@ -532,8 +556,8 @@ async function main() {
     case 'visibility': {
       const [id, visibility] = args
       if (!id || !['public', 'private'].includes(visibility)) fail('usage: visibility <id> public|private')
-      const data = await api(`/api/artifacts/${enc(id)}`, { method: 'PATCH', auth: true, json: { visibility } })
-      return print(data, json, (d) => (d.visibility === 'public' ? `${d.id} is public: ${d.publicUrl ?? '(the server has no public address configured)'}` : `${d.id} is private`))
+      const data = await api(`/api/artifacts/${enc(id)}`, { method: 'PATCH', auth: true, json: { visibility, days: duration(values.days) } })
+      return print(data, json, (d) => (d.confirmationUrl ? confirmationText(d) : d.visibility === 'public' ? `${d.id} is public: ${d.publicUrl ?? '(the server has no public address configured)'}` : `${d.id} is private`))
     }
     case 'login-link': {
       const data = await api('/api/login-links', { method: 'POST', auth: true, hints: { not_found: 'this server has no public address, so there is nothing to sign in to.' } })
