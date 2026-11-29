@@ -29,6 +29,8 @@ The server reads `content/` (bridge, markdown CSS, deck runtime) once at start, 
 
 Ready means usable, all four within ~10 s, else launch prints the log tail and exits 1: `/healthz` 200 on the four ports; both `artifacts: app …` and `artifacts: public app …` log lines; `scripts/artifact list` exits 0; `POST /mcp` without a token answers 401 with `WWW-Authenticate`.
 
+If `launch.sh` reports ready but the next tool call sees ECONNREFUSED, the tool runner may have reaped the background server when its command exited. Use one shell invocation for launch, the required journeys and cleanup (install a trap for `stop.sh` before launching); inspect the server log first rather than treating this as an app failure.
+
 ## Doctor
 
 ```bash
