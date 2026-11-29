@@ -100,6 +100,84 @@ test('CLI persists the create key before a lost response and replays without mak
   assert.equal(store.list().total, total + 1)
 })
 
+test('CLI recovers the created id when content changes after a lost create response', async () => {
+  const folder = mkdtempSync(join(dir, 'retry-changed-'))
+  const file = join(folder, 'index.md')
+  writeFileSync(file, '# First attempt')
+  const existing = new Set(store.list().artifacts.map((a) => a.id))
+  dropCreateResponse = true
+  assert.notEqual((await cli(['publish', folder])).code, 0)
+  const created = store.list().artifacts.find((a) => !existing.has(a.id))!
+  assert.ok(created)
+  writeFileSync(file, '# Changed after lost response')
+  const retry = await cli(['publish', folder, '--json'])
+  assert.equal(retry.code, 0, retry.stderr)
+  assert.equal(JSON.parse(retry.stdout).id, created.id)
+  assert.equal(JSON.parse(retry.stdout).currentVersion, 2)
+  assert.equal(store.list().total, existing.size + 1)
+  assert.equal(store.blobs.read(store.requireVersion(created.id, 1).files['index.md'].sha256).toString(), '# First attempt')
+  assert.equal(store.blobs.read(store.requireVersion(created.id, 2).files['index.md'].sha256).toString(), '# Changed after lost response')
+  const state = JSON.parse(readFileSync(join(dir, 'config', 'state.json'), 'utf8'))[folder]
+  assert.equal(state.id, created.id)
+  assert.equal(state.version, 2)
+  assert.equal(state.pendingCreate, undefined)
+})
+
+test('CLI explicit --id takes precedence over pending create state', async () => {
+  const folder = mkdtempSync(join(dir, 'retry-explicit-'))
+  writeFileSync(join(folder, 'index.html'), '<p>pending</p>')
+  dropCreateResponse = true
+  assert.notEqual((await cli(['publish', folder])).code, 0)
+  const target = page()
+  const total = store.list().total
+  const result = await cli(['publish', folder, '--id', target.id, '--json'])
+  assert.equal(result.code, 0, result.stderr)
+  assert.equal(JSON.parse(result.stdout).id, target.id)
+  assert.equal(store.requireSummary(target.id).currentVersion, 2)
+  assert.equal(store.list().total, total)
+  const state = JSON.parse(readFileSync(join(dir, 'config', 'state.json'), 'utf8'))[folder]
+  assert.equal(state.id, target.id)
+  assert.equal(state.pendingCreate, undefined)
+})
+
+test('CLI retries a missing explicit id using only the create intent for that id', async () => {
+  const folder = mkdtempSync(join(dir, 'retry-explicit-missing-'))
+  writeFileSync(join(folder, 'index.md'), '# Pending')
+  dropCreateResponse = true
+  assert.notEqual((await cli(['publish', folder])).code, 0)
+  const existing = new Set(store.list().artifacts.map((a) => a.id))
+  dropCreateResponse = true
+  assert.notEqual((await cli(['publish', folder, '--id', 'missing-id'])).code, 0)
+  assert.equal(store.list().total, existing.size + 1)
+  const retry = await cli(['publish', folder, '--id', 'missing-id', '--json'])
+  assert.equal(retry.code, 0, retry.stderr)
+  assert.ok(!existing.has(JSON.parse(retry.stdout).id))
+  assert.equal(JSON.parse(retry.stdout).currentVersion, 1)
+  assert.equal(store.list().total, existing.size + 1)
+
+  const secondFolder = mkdtempSync(join(dir, 'retry-implicit-after-explicit-'))
+  writeFileSync(join(secondFolder, 'index.md'), '# Pending explicit')
+  dropCreateResponse = true
+  assert.notEqual((await cli(['publish', secondFolder, '--id', 'missing-id'])).code, 0)
+  const total = store.list().total
+  const implicit = await cli(['publish', secondFolder, '--json'])
+  assert.equal(implicit.code, 0, implicit.stderr)
+  assert.equal(JSON.parse(implicit.stdout).currentVersion, 1)
+  assert.equal(store.list().total, total)
+})
+
+test('CLI explicit --new creates a fresh artifact even with a pending create', async () => {
+  const folder = mkdtempSync(join(dir, 'retry-new-'))
+  writeFileSync(join(folder, 'index.md'), '# Pending')
+  dropCreateResponse = true
+  assert.notEqual((await cli(['publish', folder])).code, 0)
+  const existing = new Set(store.list().artifacts.map((a) => a.id))
+  const result = await cli(['publish', folder, '--new', '--json'])
+  assert.equal(result.code, 0, result.stderr)
+  assert.ok(!existing.has(JSON.parse(result.stdout).id))
+  assert.equal(store.list().total, existing.size + 1)
+})
+
 describe('visibility', () => {
   test('publish --public requests confirmation; visibility flips it; list marks public ones', async () => {
     const folder = mkdtempSync(join(dir, 'pub-'))

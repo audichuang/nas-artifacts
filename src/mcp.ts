@@ -153,7 +153,7 @@ function buildServer(store: ArtifactStore, config: Config): McpServer {
         capabilities: z.array(z.enum(['db', 'uploads'])).optional().describe('db = shared database, uploads = files viewers add. Such pages cannot be public.'),
         visibility: z.enum(['private', 'public']).optional().describe('Default private. public requests owner confirmation.'),
         publicDays: z.number().int().min(1).max(36500).nullable().optional().describe('Default 30 days; null requests permanent sharing.'),
-        idempotencyKey: z.string().min(1).max(256).optional().describe('Reuse the same key and content when retrying a lost create response (7 days).')
+        idempotencyKey: z.string().min(1).max(256).optional().describe('Reuse the same key and content when retrying a lost create response (7 days). idempotency_conflict returns details.id for an existing artifact; use get and update instead of creating another.')
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },

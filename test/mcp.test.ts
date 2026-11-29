@@ -292,7 +292,9 @@ describe('tools', () => {
     assert.equal(first.value.publicUrl, null)
     assert.match(first.value.confirmationUrl, /confirm-public\//)
     assert.deepEqual(again.value, first.value)
-    assert.equal((await call(token, 'publish', { ...input, title: 'Changed' })).value.error.code, 'idempotency_conflict')
+    const conflict = await call(token, 'publish', { ...input, title: 'Changed' })
+    assert.equal(conflict.value.error.code, 'idempotency_conflict')
+    assert.equal(conflict.value.error.details.id, first.value.id)
   })
 
   test('publish, read, update with baseVersion, conflict with changedFiles, visibility, comments, delete', async () => {

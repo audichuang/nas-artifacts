@@ -88,7 +88,7 @@ function settings() {
   }
 }
 
-async function api(path, { method = 'GET', json, body, auth = false, raw = false, headers = {}, allowNotFound = false, allowConflict = false, hints = {} } = {}) {
+async function api(path, { method = 'GET', json, body, auth = false, raw = false, headers = {}, allowNotFound = false, allowConflict = null, hints = {} } = {}) {
   const { url, token } = settings()
   if (auth && !token) {
     fail(`no token: set ARTIFACTS_TOKEN or run "artifact config --token-stdin".`)
@@ -111,7 +111,7 @@ async function api(path, { method = 'GET', json, body, auth = false, raw = false
   const payload = await response.json().catch(() => null)
   if (!response.ok) {
     if (allowNotFound && response.status === 404 && payload?.error?.code === 'artifact_not_found') return null
-    if (allowConflict && response.status === 409 && payload?.error?.code === 'version_conflict') return { conflict: payload.error }
+    if (allowConflict && response.status === 409 && payload?.error?.code === allowConflict) return { conflict: payload.error }
     if (Object.hasOwn(hints, payload?.error?.code)) fail(hints[payload.error.code])
     fail(`${method} ${path} → ${response.status} ${payload?.error?.code ?? ''}: ${payload?.error?.message ?? response.statusText}`)
   }
@@ -326,7 +326,7 @@ async function publish(target, values) {
   const paths = collectFiles(source)
   if (Object.keys(paths).length === 0) fail(`${target} has no files to publish`)
   const state = readJson(STATE_FILE, {})
-  const knownId = values.new || state[source]?.pendingCreate ? undefined : values.id ?? state[source]?.id
+  const knownId = values.new ? undefined : values.id ?? (state[source]?.pendingCreate ? undefined : state[source]?.id)
   const assetRefs = []
   const warnings = checkFiles(paths, assetRefs)
   await checkAssets(assetRefs, knownId ?? null, warnings)
@@ -367,7 +367,7 @@ async function publish(target, values) {
     // A path that no longer exists on the server falls through to a fresh publish.
     if (body) {
       if (values.force) body.force = true
-      result = await api(`/api/artifacts/${id}`, { method: 'PUT', auth: true, json: body, allowNotFound: true, allowConflict: true })
+      result = await api(`/api/artifacts/${id}`, { method: 'PUT', auth: true, json: body, allowNotFound: true, allowConflict: 'version_conflict' })
       if (result?.conflict) reportConflict(result.conflict, knownId, recorded?.version ?? body.baseVersion)
     }
   }
@@ -375,13 +375,24 @@ async function publish(target, values) {
     const title = values.title ?? guessTitle(paths, values.entry) ?? basename(source).replace(/\.(pptx|pptm|ppsx|ppsm|potx|potm|ppt|docx|docm|dotx|dotm|doc|xlsx|xlsm|xltx|xltm|xls)$/i, '')
     let pending
     updateState((latest) => {
-      pending = latest[source]?.pendingCreate ?? { key: randomUUID(), at: Date.now(), server: settings().url }
+      const previous = latest[source]?.pendingCreate
+      pending = !values.new && previous && (values.id === undefined || previous.requestedId === values.id)
+        ? previous
+        : { key: randomUUID(), at: Date.now(), server: settings().url, requestedId: values.id }
       latest[source] = { ...latest[source], pendingCreate: pending }
     })
     if (pending.server !== settings().url || Date.now() - pending.at >= 7 * 86400000) {
       fail('pending create is for another server or older than 7 days; check the server for the artifact before clearing the pendingCreate state entry')
     }
-    result = await api('/api/artifacts', { method: 'POST', auth: true, headers: { 'Idempotency-Key': pending.key }, json: { ...common, title, files: encode(Object.keys(paths)) } })
+    result = await api('/api/artifacts', { method: 'POST', auth: true, headers: { 'Idempotency-Key': pending.key }, json: { ...common, title, files: encode(Object.keys(paths)) }, allowConflict: 'idempotency_conflict' })
+    if (result?.conflict) {
+      const recoveredId = result.conflict.details?.id
+      if (!recoveredId) fail(result.conflict.message)
+      // The first create committed: remember the identity before trying any update that might itself fail.
+      updateState((latest) => { latest[source] = { id: recoveredId } })
+      console.error(`artifact: recovered ${recoveredId} from a previous create; publishing your changed content as a new version.`)
+      return publish(target, { ...values, new: false, id: recoveredId })
+    }
   }
   if (!result?.id) fail('create response was incomplete; retry the same publish')
   const recordedNow = { id: result.id, url: result.url, version: result.currentVersion, files: hashes }

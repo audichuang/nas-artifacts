@@ -70,8 +70,14 @@ describe('publishing', () => {
     const replay = await (await send('# one')).json() as { id: string; currentVersion: number }
     assert.equal(replay.id, first.id)
     assert.equal(replay.currentVersion, 1)
-    assert.equal((await send('# different')).status, 409)
+    const conflict = await send('# different')
+    assert.equal(conflict.status, 409)
+    assert.equal((await conflict.json() as { error: { details: { id: string } } }).error.details.id, first.id)
     assert.equal(store.list().total, total)
+    store.delete(first.id)
+    const deleted = await send('# different')
+    assert.equal(deleted.status, 404)
+    assert.equal((await deleted.json() as { error: { details?: { id: string } } }).error.details?.id, undefined)
   })
 
   test('create receipts survive restarting the store and expire after seven days', (t) => {

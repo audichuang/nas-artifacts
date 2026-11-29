@@ -569,9 +569,11 @@ export class ArtifactStore {
       this.db.prepare('DELETE FROM create_receipts WHERE expires_at <= ?').run(at)
       const receipt = this.db.prepare('SELECT fingerprint, result FROM create_receipts WHERE key = ?').get(key)
       if (receipt) {
-        if (receipt.fingerprint !== fingerprint) throw new ArtifactError(409, 'idempotency_conflict', 'This key was already used for different content.')
         const result = JSON.parse(String(receipt.result)) as PublishResult
         this.requireSummary(result.id) // Deletion must not resurrect an artifact on replay.
+        if (receipt.fingerprint !== fingerprint) {
+          throw new ArtifactError(409, 'idempotency_conflict', 'This key was already used for different content.', { id: result.id })
+        }
         return result
       }
     }
