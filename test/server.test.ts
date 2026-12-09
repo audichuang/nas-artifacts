@@ -366,6 +366,14 @@ describe('content origin', () => {
     assert.doesNotMatch(html, /\[\^src\]/)
   })
 
+  test('bold next to CJK punctuation renders as bold, not literal asterisks', async () => {
+    const md = '**建議：**最大字級\n\n**[停頓]**程式，用**真的 AI（唯讀）**完整，一般**粗體**字\n'
+    const { id } = await publish({ 'index.md': md })
+    const html = await (await content.request(`http://content.test/a/${id}/v/1/`)).text()
+    for (const bold of ['建議：', '[停頓]', '真的 AI（唯讀）', '粗體']) assert.ok(html.includes(`<strong>${bold}</strong>`), bold)
+    assert.doesNotMatch(html.replace(/<(style|script)[\s\S]*?<\/\1>/g, ''), /\*\*/)
+  })
+
   test('a renderer change revalidates markdown pages browsers already hold', async () => {
     const { id } = await publish({ 'index.md': '# x' })
     const etag = async (server: ReturnType<typeof createContentServer>) => (await server.request(`http://content.test/a/${id}/v/1/`)).headers.get('etag')

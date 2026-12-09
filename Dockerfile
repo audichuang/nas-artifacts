@@ -2,7 +2,7 @@ FROM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa
 WORKDIR /app
 # pnpm-workspace.yaml carries the pnpm overrides recorded in the lockfile; without it --frozen-lockfile fails.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN npm install -g pnpm@12.21.0 && pnpm install --prod --frozen-lockfile
+RUN npm install -g pnpm@12.27.0 && pnpm install --prod --frozen-lockfile
 
 FROM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
 ENV NODE_ENV=production DATA_DIR=/data APP_PORT=8790 CONTENT_PORT=8791

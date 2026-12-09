@@ -1,3 +1,5 @@
 overrides:
   # pptxgenjs depends on image-size but never loads it; this only clears GHSA-w3rx-r6r6-pgpr and its sibling advisory.
   image-size: 2.0.3
+  # Only @modelcontextprotocol/sdk's stdio client (unused here) spawns through it, and the advisories are Windows-only; this clears the audit.
+  cross-spawn: 7.1.1

@@ -4,6 +4,7 @@ import hljs from 'highlight.js/lib/common'
 import { Marked, Renderer, type Tokens } from 'marked'
 import markedAlert from 'marked-alert'
 import markedFootnote from 'marked-footnote'
+import markedCjkFriendly from 'marked-cjk-friendly'
 import { render as renderDiagram } from 'pele'
 
 export const BRIDGE_PATH = '/_/bridge.js'
@@ -22,7 +23,7 @@ const packageVersion = (name: string) =>
  * Library upgrades count themselves; bump the leading tags when you change what renderMarkdown (md) or
  * the Office renderers in pptx.ts, docx.ts and xlsx.ts emit.
  */
-export const RENDER_VERSION = ['md-5', 'pptx-7', 'docx-10', 'xlsx-9', ...['marked', 'marked-alert', 'marked-footnote', 'highlight.js', 'pele'].map((name) => `${name}@${packageVersion(name)}`)].join(' ')
+export const RENDER_VERSION = ['md-6', 'pptx-7', 'docx-10', 'xlsx-9', ...['marked', 'marked-alert', 'marked-footnote', 'marked-cjk-friendly', 'highlight.js', 'pele'].map((name) => `${name}@${packageVersion(name)}`)].join(' ')
 
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
@@ -92,7 +93,8 @@ export function markdownParser(options: { anchors: boolean; toc?: TocEntry[]; di
   let diagrams = 0
   let images = 0
   // GitHub-style alerts (> [!NOTE]) and footnotes ([^1]), as readers of GitHub Markdown expect.
-  return new Marked(markedAlert({ variants: ALERTS }), markedFootnote({ description: '註腳' }), {
+  // CommonMark leaves **建議：**後文 unbolded (punctuation before the closing ** and a CJK letter after); the CJK extension fixes that.
+  return new Marked(markedAlert({ variants: ALERTS }), markedFootnote({ description: '註腳' }), markedCjkFriendly(), {
     gfm: true,
     renderer: {
       heading({ tokens, depth, text }: Tokens.Heading) {
