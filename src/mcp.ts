@@ -70,6 +70,7 @@ function buildServer(store: ArtifactStore, config: Config): McpServer {
     {
       instructions:
         'Publish HTML or Markdown pages, slide decks (*.slides.md) and Office files (.pptx/.docx/.xlsx) for the owner to read on any device. ' +
+        'Publish when the answer has related parts (a flow, a comparison, ranked findings, screenshots), will be revisited or shared, or the owner asks; answer in text when a few lines do. As a subagent, return text unless the task says to publish. Before creating, list with a query and update an existing page on the same topic. After publishing, reply with the conclusion and the URL, not the page content. ' +
         'New artifacts are private (only the owner can open them); request visibility "public" only when the owner asks, then give them confirmationUrl; only after they confirm can anyone read the current version. Links expire after 30 days by default. ' +
         'Pages run in a sandbox: no network requests (connect-src none), scripts only inline, from the artifact, or from cdnjs/jsdelivr/unpkg/tailwind/jquery CDNs. ' +
         'To change an artifact, call get for its currentVersion, then update with baseVersion set to it; a version_conflict error lists changedFiles to merge before retrying. ' +

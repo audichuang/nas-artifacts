@@ -87,7 +87,7 @@ export function viewerPage(config: Config, detail: ArtifactDetail, version: numb
   </div>
   <label class="version-picker">
     <span class="visually-hidden">版本</span>
-    <select id="version"></select>
+    <select id="version"><button><selectedcontent></selectedcontent></button></select>
   </label>
   <div class="bar-actions" role="toolbar" aria-label="這份 Artifact" focusgroup="toolbar wrap">
     <button id="pin" class="icon-button" type="button" aria-pressed="false" title="釘選" aria-label="釘選">${icon('star')}</button>

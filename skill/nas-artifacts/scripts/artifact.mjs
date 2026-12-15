@@ -189,7 +189,9 @@ const addWarning = (warnings, file, message) => {
  * Heuristic, not a parser: names what the sandbox will block or what is missing, before anyone opens the page.
  * Asset URLs are collected into `assetRefs` for checkAssets, which needs the server.
  */
-function checkFiles(paths, assetRefs = []) {
+const PLACEHOLDER = /^(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|TODO|TBD|FIXME|XXX|PLACEHOLDER|[<{[].*[>}\]])$/
+
+function checkFiles(paths, assetRefs = [], placeholders = []) {
   const warnings = []
   const warn = (file, message) => addWarning(warnings, file, message)
   for (const [file, full] of Object.entries(paths)) {
@@ -227,7 +229,11 @@ function checkFiles(paths, assetRefs = []) {
       try { target = decodeURI(ref.replace(/[?#].*$/, '')) } catch { target = ref }
       const resolved = posix.normalize(posix.join(posix.dirname(file), target))
       if (resolved.startsWith('..')) warn(file, `${ref} points outside the published files`)
-      else if (!(resolved in paths) && !(posix.join(resolved, 'index.html') in paths)) warn(file, `${ref} is not among the published files`)
+      else if (!(resolved in paths) && !(posix.join(resolved, 'index.html') in paths)) {
+        // An unfilled template slot (BEFORE_URL, TODO, <url>) is never a real file: publishing it ships a broken page.
+        if (PLACEHOLDER.test(target)) placeholders.push(`${file}: ${ref} looks like an unfilled placeholder`)
+        warn(file, `${ref} is not among the published files`)
+      }
     }
     const checkPinned = (ref, url) => {
       if (url.host !== 'unpkg.com' && !(url.host === 'cdn.jsdelivr.net' && url.pathname.startsWith('/npm/'))) return
@@ -328,7 +334,9 @@ async function publish(target, values) {
   const state = readJson(STATE_FILE, {})
   const knownId = values.new ? undefined : values.id ?? (state[source]?.pendingCreate ? undefined : state[source]?.id)
   const assetRefs = []
-  const warnings = checkFiles(paths, assetRefs)
+  const placeholders = []
+  const warnings = checkFiles(paths, assetRefs, placeholders)
+  if (placeholders.length) fail(`${placeholders.length} link(s) still point at a placeholder; fill them in or remove them. Nothing was uploaded.\n  ${placeholders.join('\n  ')}`)
   await checkAssets(assetRefs, knownId ?? null, warnings)
   reportWarnings(warnings)
   const hashes = hashFiles(paths)

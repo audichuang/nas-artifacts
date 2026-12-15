@@ -1514,3 +1514,18 @@ test('an MCP client signs in through the browser: passkey sign-in, consent page,
   assert.equal(tokens.status, 200)
   await context.close()
 })
+
+test('on a phone a long version label keeps the version picker one line, and picking a version still works', { skip: !chromiumPath && 'no Chromium found' }, async () => {
+  const page = (n: number) => ({ 'index.md': { content: Buffer.from(`# 第 ${n} 版\n`) } })
+  const { id } = store.publish({ title: '長版本標籤', label: 'scratch acceptance 2026-12-16 很長很長的版本說明', files: page(1) })
+  store.update(id, { files: page(2), label: '短' })
+  const viewer = await browser.newPage()
+  await viewer.setViewportSize({ width: 320, height: 640 })
+  await viewer.goto(`http://localhost:${APP_PORT}/a/${id}?v=1`)
+  await viewer.frameLocator('#frame').locator('h1').filter({ hasText: '第 1 版' }).waitFor()
+  const box = (await viewer.locator('#version').boundingBox())!
+  assert.ok(box.height < 48, `picker is ${box.height}px tall`)
+  await viewer.locator('#version').selectOption('2')
+  await viewer.frameLocator('#frame').locator('h1').filter({ hasText: '第 2 版' }).waitFor({ timeout: 5000 })
+  await viewer.close()
+})

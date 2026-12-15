@@ -98,7 +98,9 @@ function contentUrl(v, path) {
 }
 
 function renderVersions() {
+  // Keep the customizable select's <button><selectedcontent> (browsers without base-select never parse it).
   versionSelect.replaceChildren(
+    ...versionSelect.querySelectorAll(':scope > button'),
     ...artifact.versions.map((row) => {
       const option = document.createElement('option')
       option.value = String(row.version)

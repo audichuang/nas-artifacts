@@ -466,6 +466,19 @@ describe('page checks', () => {
     assert.match(run.stdout, /\/a\//)
   })
 
+  test('publish refuses a link to an unfilled placeholder and uploads nothing; a real file with a capitalised name passes', async () => {
+    const before = store.list({ limit: 200 }).total
+    const root = site({ 'index.md': '# r\n\n![before](BEFORE_URL)\n\n[todo](TODO)\n\n[license](LICENSE)\n', LICENSE: 'MIT' })
+    const run = await cli(['publish', root])
+    assert.equal(run.code, 1)
+    assert.match(run.stderr, /2 link\(s\) still point at a placeholder.*Nothing was uploaded/s)
+    assert.match(run.stderr, /BEFORE_URL/)
+    assert.doesNotMatch(run.stderr, /LICENSE/)
+    assert.equal(store.list({ limit: 200 }).total, before)
+    const fixed = site({ 'index.md': '# r\n\n[license](LICENSE)\n', LICENSE: 'MIT' })
+    assert.equal((await cli(['publish', fixed])).code, 0)
+  })
+
   test('errors prints what viewers hit on the current version', async () => {
     const { id } = page()
     store.recordErrors(id, { version: 1, path: 'index.html', errors: [{ kind: 'csp', message: 'connect-src blocked https://x.test/', source: null }] })

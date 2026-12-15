@@ -7,6 +7,14 @@ description: Publishes HTML or Markdown pages and slide decks to the user's self
 
 Pages live on the user's NAS. Devices on their tailnet open them with no sign-in; elsewhere the user signs in with a passkey on the public address, and a page the user makes public opens read-only for anyone with the link. Every page gets a stable URL; republishing the same path makes a new version at the same URL, and open viewers switch to it live.
 
+## When a page helps
+
+Make a page when the answer has parts that relate to each other (a flow, states or a lifecycle, a timeline, three or more options compared on several points, findings ranked with their evidence, a report with screenshots), when the user will come back to it or share it, or when they ask for one. Answer in plain text when it fits in a few lines, is one fact or one command, or is conversation.
+
+- Working for another agent (a subagent, a dispatched worker): return text to it and do not publish, unless the task says to.
+- Before making a new page, look for one on the same topic (`list --q`) and publish a new version of it instead.
+- After publishing, reply with the conclusion in two or three lines and the URL. Do not repeat the page's content in the terminal.
+
 ## Start from a template
 
 Copy one into a scratch folder, edit it, publish the folder. `references/design.md` covers the rules before you write or restyle a page.
@@ -32,7 +40,7 @@ node "$A" publish <file-or-dir> --icon 📊 --description "<one sentence>" [--ca
 - **Continuing an artifact made elsewhere** (another machine or agent): `checkout <id|viewer-url> [dir]` first, edit that folder, publish from it. Never publish a fresh copy over an existing artifact. `list` and the gallery show which machine and folder each artifact was last published from; on that machine, publish from that folder instead. `list --q <text>` searches titles, page text and source folders, to find the artifact before you make a new one.
 - `--title` sets the gallery title; without it a first publish takes the page's `<title>` or first `#`, else the file or folder name, and later publishes keep the title. `--id <id>` publishes into that artifact; `--new` starts a new one from a path published before.
 - Publishing a path from before the version tracking existed sends one full snapshot and prints a note. That is expected.
-- Publish also checks the files and prints what the sandbox will block or cannot find (remote images, scripts from other hosts, `fetch`, `localStorage`, missing relative files, unpinned CDN versions). It publishes anyway; fix what it names and republish. `node "$A" check <file-or-dir>` runs the same check alone (exit 1 when it finds something).
+- Publish also checks the files and prints what the sandbox will block or cannot find (remote images, scripts from other hosts, `fetch`, `localStorage`, missing relative files, unpinned CDN versions). It publishes anyway; fix what it names and republish. A link to an unfilled placeholder (`BEFORE_URL`, `TODO`) is the exception: publish uploads nothing until you fill it in or remove it. `node "$A" check <file-or-dir>` runs the same check alone (exit 1 when it finds something).
 - If the first publish loses its response, retry the same path within 7 days (without `--new`): the CLI saves a create key before sending. If the local content has changed, the server rejects the create with the existing artifact id; the CLI recovers that identity and publishes the changes as a new version. An explicit `--id` overrides pending create state; `--new` deliberately starts a fresh artifact, so do not use it for retries. After 7 days, check the server before clearing the pending local state.
 - Done when the command prints the URL; give the user that URL. For a private artifact it also prints `anywhere (sign in):`, the same page on the public address for the owner signed in with a passkey; give that one too when the user may read it off the tailnet.
 
