@@ -1525,7 +1525,14 @@ test('on a phone a long version label keeps the version picker one line, and pic
   await viewer.frameLocator('#frame').locator('h1').filter({ hasText: '第 1 版' }).waitFor()
   const box = (await viewer.locator('#version').boundingBox())!
   assert.ok(box.height < 48, `picker is ${box.height}px tall`)
+  const shown = viewer.locator('#version selectedcontent')
+  assert.match((await shown.textContent())!, /^v1 · scratch/)
   await viewer.locator('#version').selectOption('2')
   await viewer.frameLocator('#frame').locator('h1').filter({ hasText: '第 2 版' }).waitFor({ timeout: 5000 })
+  assert.equal(await shown.textContent(), 'v2 · 短 · 最新')
+  // A viewer on the latest version follows a new one live; the rebuilt picker names what the frame shows.
+  store.update(id, { files: page(3), label: '第三' })
+  await viewer.frameLocator('#frame').locator('h1').filter({ hasText: '第 3 版' }).waitFor({ timeout: 5000 })
+  assert.equal(await shown.textContent(), 'v3 · 第三 · 最新')
   await viewer.close()
 })
