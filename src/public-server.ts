@@ -280,7 +280,7 @@ export function createPublicAppServer(store: ArtifactStore, config: Config, auth
     ...(auth ? { 'login.js': 'text/javascript; charset=utf-8', 'webauthn.js': 'text/javascript; charset=utf-8', 'consent.js': 'text/javascript; charset=utf-8' } : {})
   }
   app.get('/static/:name', (c) => {
-    const type = STATIC[c.req.param('name')]
+    const type = Object.hasOwn(STATIC, c.req.param('name')) ? STATIC[c.req.param('name')] : undefined
     if (!type) return c.text('Not found', 404)
     return c.body(new Uint8Array(readFileSync(new URL(c.req.param('name'), staticRoot))), 200, { 'Content-Type': type })
   })

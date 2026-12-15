@@ -897,7 +897,8 @@ export class ArtifactStore {
       title: String(row.title),
       description: row.description === null ? null : String(row.description),
       entry: String(row.entry),
-      files: JSON.parse(String(row.files)) as FileMap,
+      // Null prototype: a requested path like `constructor` must not find an inherited property.
+      files: Object.assign(Object.create(null), JSON.parse(String(row.files))) as FileMap,
       createdAt: String(row.created_at)
     }
   }

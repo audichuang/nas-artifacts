@@ -202,6 +202,16 @@ describe('public content gate', () => {
     assert.doesNotMatch(html, /v1|\?v=1/)
     assert.match(html, new RegExp(`/a/${id}/v/2/`))
   })
+
+  test('a file name that is an Object property is not found, not a server error', async () => {
+    const { id } = store.publish({ title: 'Proto', files: { 'index.md': { content: Buffer.from('# x\n') } } })
+    await share(id)
+    for (const name of ['constructor', '__proto__', 'toString']) {
+      assert.equal((await page(id, name)).status, 404, name)
+      assert.equal((await publicApp.request(`${PUBLIC_APP}/api/artifacts/${id}/files/${name}`)).status, 404, name)
+      assert.equal((await publicApp.request(`${PUBLIC_APP}/static/${name}`)).status, 404, name)
+    }
+  })
 })
 
 describe('public app', () => {
