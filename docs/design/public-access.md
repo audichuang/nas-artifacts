@@ -120,7 +120,7 @@ tailnet 上原本的兩個 port 在三個階段都**完全不變**：既有網�
 
 擁有者決定（2026-11-18）：**所有 client 同一套認證，OAuth 2.1**。Claude Code、Codex、claude.ai 網頁與手機 App 都走同一個流程；MCP 上沒有 publish token 或固定標頭的路徑。
 
-- 公開 app 新增 `POST /mcp`（MCP Streamable HTTP，無狀態、JSON 回應；`@modelcontextprotocol/sdk` 的 Web 標準 transport 直接掛在 Hono）。只在公開 listener 上有，tailnet 不掛。
+- 公開 app 新增 `POST /mcp`（MCP Streamable HTTP，無狀態、JSON 回應；`@modelcontextprotocol/server` 直接掛在 Hono：2026-07-28 走 `createMcpHandler`，2025-11-25 由 `isLegacyRequest` 分流到 JSON 回應的 Web 標準 transport）。只在公開 listener 上有，tailnet 不掛。
 - 工具：`publish`（檔案內容以 utf8 或 base64 傳）、`update`（必帶 `baseVersion` 或 `force`，衝突回錯誤與 `changedFiles`，和 CLI 同一套契約）、`list`、`read`、`comments`、`reply`、`set_visibility`、`delete`、`errors`。
 - 這個 app 自己當 authorization server，依 MCP authorization spec（2026-07-28 版）：
   - `/.well-known/oauth-protected-resource`（RFC 9728，含 `/mcp` 路徑版），`/mcp` 未授權回 401 與 `WWW-Authenticate: Bearer resource_metadata="…"`。

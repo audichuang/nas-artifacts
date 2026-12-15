@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { ArtifactStore } from '../src/artifact-store.ts'
+import { ArtifactStore, LIMITS } from '../src/artifact-store.ts'
 import type { Config } from '../src/config.ts'
 import { validRedirectUri } from '../src/oauth.ts'
 import { OwnerAuth, SESSION_COOKIE } from '../src/owner-auth.ts'
@@ -364,5 +364,87 @@ describe('tools', () => {
     const { access_token: token } = await signIn()
     const result = await call(token, 'publish', { title: 'db 頁', capabilities: ['db'], visibility: 'public', files: [{ path: 'index.html', content: '<p>x</p>' }] })
     assert.equal(result.isError, true)
+  })
+})
+
+const MODERN = '2026-07-28'
+const SKILL_URI = 'skill://nas-artifacts/SKILL.md'
+/** A 2026-07-28 request: per-request _meta envelope plus the standard headers the SDK checks. */
+async function modern(token: string | null, method: string, params: Record<string, unknown> = {}) {
+  const response = await app.request(MCP, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': MODERN,
+      'mcp-method': method,
+      ...(method === 'resources/read' ? { 'mcp-name': String(params.uri) } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params: { ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN, 'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} } } })
+  })
+  return { response, body: response.status === 200 ? ((await response.json()) as { result?: any; error?: any }) : null }
+}
+
+const modernCalls: [string, Record<string, unknown>][] = [['server/discover', {}], ['skills/list', {}], ['skills/get', { uri: SKILL_URI }], ['resources/read', { uri: SKILL_URI }]]
+
+describe('2026-07-28 and the skills extension', () => {
+  for (const [method, params] of modernCalls) {
+    test(`${method} is 401 without a token, and with a token issued for another resource`, async () => {
+      const other = await signIn()
+      auth.db.prepare("UPDATE oauth_tokens SET resource = 'https://other.test/mcp' WHERE client_id = ? AND kind = 'access'").run(other.clientId)
+      const anonymous = await modern(null, method, params)
+      assert.equal(anonymous.response.status, 401, 'without a token')
+      assert.match(anonymous.response.headers.get('www-authenticate')!, /resource_metadata=/)
+      const wrong = await modern(other.access_token, method, params)
+      assert.equal(wrong.response.status, 401, "with another resource's token")
+      assert.match(wrong.response.headers.get('www-authenticate')!, /error="invalid_token"/)
+    })
+  }
+
+  test('a session cookie or the publish token does not open the modern path either', async () => {
+    for (const headers of [{ cookie }, { authorization: 'Bearer test-token-0123456789' }] as Record<string, string>[]) {
+      const response = await app.request(MCP, { method: 'POST', headers: { ...headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': MODERN, 'mcp-method': 'skills/list' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'skills/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN, 'io.modelcontextprotocol/clientInfo': { name: 't', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} } } }) })
+      assert.equal(response.status, 401)
+    }
+  })
+
+  test('signed in, discover declares the extension and the one skill reads back with its digest; legacy still initializes', async () => {
+    const { access_token: token } = await signIn()
+    const discover = await modern(token, 'server/discover')
+    assert.equal(discover.response.status, 200)
+    assert.ok(discover.body!.result.supportedVersions.includes(MODERN))
+    assert.ok(discover.body!.result.capabilities.extensions['io.modelcontextprotocol/skills'])
+
+    const listed = await modern(token, 'skills/list')
+    const skills = listed.body!.result.skills as { uri: string; frontmatter: { name: string }; resources: { uri: string; digest: string; size: number }[] }[]
+    assert.deepEqual(skills.map((skill) => skill.uri), [SKILL_URI])
+    assert.equal(skills[0].frontmatter.name, 'nas-artifacts')
+    const bytes = readFileSync(new URL('../src/skills/nas-artifacts/SKILL.md', import.meta.url))
+    assert.deepEqual(skills[0].resources, [{ uri: SKILL_URI, digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`, size: bytes.length }])
+
+    const got = await modern(token, 'skills/get', { uri: SKILL_URI })
+    assert.deepEqual(got.body!.result.skill, skills[0])
+
+    const read = await modern(token, 'resources/read', { uri: SKILL_URI })
+    assert.deepEqual(read.body!.result.contents, [{ uri: SKILL_URI, mimeType: 'text/markdown', text: bytes.toString('utf8') }])
+
+    const init = await rpc(token, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } })
+    assert.equal(init.response.headers.get('content-type'), 'application/json')
+    assert.equal(init.body!.result.protocolVersion, '2025-11-25')
+    assert.deepEqual(init.body!.result.capabilities, { tools: { listChanged: true } }, 'legacy clients see no skills or resources')
+    assert.equal((await rpc(token, 'tools/list')).body!.result.tools.length, 10)
+  })
+
+  test('the MCP skill names exactly the CLI check CDN hosts and the store limits, and no CLI or token text', () => {
+    const skill = readFileSync(new URL('../src/skills/nas-artifacts/SKILL.md', import.meta.url), 'utf8')
+    const cli = readFileSync(new URL('../skill/nas-artifacts/scripts/artifact.mjs', import.meta.url), 'utf8')
+    const scriptHosts = [...(/const SCRIPT_HOSTS = \[([^\]]*)\]/.exec(cli)![1].matchAll(/'([^']+)'/g))].map((m) => m[1])
+    const line = skill.split('\n').find((l) => l.startsWith('- **Scripts and styles**'))!
+    const listed = [...line.split('CDN hosts only:')[1].split('Fonts:')[0].matchAll(/`([^`]+)`/g)].map((m) => m[1])
+    assert.deepEqual([...listed].sort(), [...scriptHosts].sort())
+    const mb = (bytes: number) => `${bytes / 1024 / 1024} MB`
+    assert.ok(skill.includes(`${mb(LIMITS.fileBytes)} per file, ${mb(LIMITS.publishBytes)} per Office file; at most ${mb(LIMITS.publishBytes)} and ${LIMITS.filesPerVersion} files per version`))
+    assert.doesNotMatch(skill, /artifact\.mjs|node "\$A"|1Password|ARTIFACTS_TOKEN|--token/)
   })
 })
