@@ -14,7 +14,9 @@ COPY public ./public
 COPY content ./content
 # The server runs plain node; the base image's bundled npm and corepack are never used at runtime,
 # and npm's own dependencies (undici, brace-expansion) were every HIGH finding Trivy reported here.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+# apk upgrade: the pinned base can trail Alpine's security fixes (busybox, OpenSSL); Trivy found 7 HIGH on 2026-12-16.
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
   && mkdir -p /data && chown node:node /data
 USER node

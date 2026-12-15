@@ -113,8 +113,15 @@ try {
   await shot(owner, F, '05-account-phone')
 
   // (e) visibility while a page has hidden the bar.
-  const vis = cli(F, ['visibility', hostile.id, 'public'])
-  c.ok(vis.code === 0, 'made the hostile page public with the CLI', vis.stdout.trim())
+  // Public sharing needs the owner's confirmation on the tailnet (since 2026-11-29).
+  const vis = cli(F, ['visibility', hostile.id, 'public', '--json'])
+  const made = vis.code === 0 ? JSON.parse(vis.stdout) : {}
+  const confirmation = await browser.newPage({ viewport: PHONE })
+  await confirmation.goto(made.confirmationUrl)
+  await confirmation.getByRole('button', { name: '確認公開' }).click()
+  await confirmation.locator('#shared-link').waitFor({ state: 'visible' })
+  await confirmation.close()
+  c.ok(vis.code === 0 && made.confirmationUrl, 'made the hostile page public with the CLI and confirmed it', made.confirmationUrl)
   const galleryPhone = await browser.newPage({ viewport: PHONE })
   await galleryPhone.goto(`${V.app}/`)
   await galleryPhone.locator('#search').fill(`hostile ${nonce}`)
