@@ -1527,6 +1527,11 @@ test('on a phone a long version label keeps the version picker one line, and pic
   assert.ok(box.height < 48, `picker is ${box.height}px tall`)
   const shown = viewer.locator('#version selectedcontent')
   assert.match((await shown.textContent())!, /^v1 · scratch/)
+  // Opened, a long option wraps inside the screen instead of running off its right edge.
+  await viewer.locator('#version').click()
+  const overflow = await viewer.locator('#version option').evaluateAll((options) => options.map((o) => [o.getBoundingClientRect().right, o.scrollWidth - o.clientWidth]))
+  assert.ok(overflow.every(([right, hidden]) => right <= 320 && hidden <= 0), `options (right edge, hidden text px): ${overflow}`)
+  await viewer.keyboard.press('Escape')
   await viewer.locator('#version').selectOption('2')
   await viewer.frameLocator('#frame').locator('h1').filter({ hasText: '第 2 版' }).waitFor({ timeout: 5000 })
   assert.equal(await shown.textContent(), 'v2 · 短 · 最新')

@@ -155,7 +155,7 @@ textarea { resize: vertical; border-radius: var(--radius-s); field-sizing: conte
     border: 0; border-radius: 16px; padding: 6px; margin-block: 6px; color: var(--text);
     background: var(--glass-strong); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-lift);
   }
-  .version-picker option { border-radius: 10px; padding: 7px 10px; font-variant-numeric: tabular-nums; }
+  .version-picker option { border-radius: 10px; padding: 7px 10px; font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; }
   /* The closed picker stays one line: a long version label ends in an ellipsis before the arrow. */
   .version-picker select > button { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; }
   .version-picker selectedcontent { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
