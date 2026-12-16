@@ -436,6 +436,18 @@ describe('2026-07-28 and the skills extension', () => {
     assert.equal((await rpc(token, 'tools/list')).body!.result.tools.length, 10)
   })
 
+  test('skill:// reads stay inside the skill folder: traversal, encoded traversal, other names and directories find nothing', async () => {
+    const { access_token: token } = await signIn()
+    for (const uri of ['skill://nas-artifacts/../../mcp.ts', 'skill://nas-artifacts/%2e%2e/%2e%2e/mcp.ts', 'skill://nas-artifacts/..%2f..%2fmcp.ts', 'skill://../mcp.ts', 'skill://other/SKILL.md', 'skill://nas-artifacts/', 'skill://nas-artifacts', 'skill://', 'file:///etc/passwd']) {
+      for (const method of ['resources/read', 'skills/get']) {
+        const { response, body } = await modern(token, method, { uri })
+        const text = body ? JSON.stringify(body) : await response.text()
+        assert.ok(!body?.result?.contents?.length && !body?.result?.skill, `${method} ${uri} found something: ${text.slice(0, 200)}`)
+        assert.ok(!text.includes('mountMcp') && !text.includes('root:'), `${method} ${uri} leaked a file`)
+      }
+    }
+  })
+
   test('the MCP skill names exactly the CLI check CDN hosts and the store limits, and no CLI or token text', () => {
     const skill = readFileSync(new URL('../src/skills/nas-artifacts/SKILL.md', import.meta.url), 'utf8')
     const cli = readFileSync(new URL('../skill/nas-artifacts/scripts/artifact.mjs', import.meta.url), 'utf8')
