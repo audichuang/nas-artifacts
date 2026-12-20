@@ -1,13 +1,41 @@
-# Base image only: the Dockerfile pins node by version and digest, and nothing else would say a new
-# one exists. npm and Actions stay manual: the 3-day release cooldown lives in the maintainer's pnpm
-# config, not in this repo, so Dependabot would propose same-day releases.
+# Weekly version PRs, not only alert-driven ones: @hono/node-server 2.1.13 fixed eight advisories
+# that neither pnpm audit nor Dependabot alerts reported for days. The cooldown keeps proposals older
+# than pnpm-workspace.yaml's minimumReleaseAge (1 day), which CI's install would otherwise refuse.
+# PRs only: main is unprotected, so an auto-merge would not wait for CI.
 version: 2
 updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The image runs Node 26 and @types/node follows it (AGENTS.md).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The Dockerfile pins node by version and digest; nothing else would say a new one exists.
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     ignore:
-      # The image runs Node 26 and @types/node follows it (AGENTS.md); a new major is a deliberate move.
+      # A new Node major is a deliberate move.
       - dependency-name: node
         update-types: ["version-update:semver-major"]
