@@ -10,6 +10,9 @@ import type { Config } from '../src/config.ts'
 import { createContentServer } from '../src/content-server.ts'
 import { CONTENT_TOKEN_HOURS, OwnerAuth, passkeyProvider, SESSION_COOKIE } from '../src/owner-auth.ts'
 import { createPublicAppServer, publicContentConfig, safeNext } from '../src/public-server.ts'
+import { serve } from '@hono/node-server'
+import { request as httpRequest } from 'node:http'
+import type { AddressInfo } from 'node:net'
 
 const TOKEN = 'test-token-0123456789'
 const PUBLIC_APP = 'https://pub-app.test'
@@ -358,5 +361,49 @@ describe('sign-in redirects', () => {
     assert.equal(safeNext(undefined), '/')
     // Browsers drop tabs and newlines while parsing a URL: "/\t/evil" would become "//evil".
     for (const sneaky of ['/\t/evil.test', '/\n/evil.test', '/\r\\evil.test', '/\t\\evil.test']) assert.equal(safeNext(sneaky), '/', JSON.stringify(sneaky))
+  })
+})
+
+describe('public content over real HTTP', () => {
+  // fetch() resolves dot segments itself, so these go out raw through node:http, the way a client or proxy sends them.
+  const rawGet = (port: number, path: string, host = 'pub-content.test') =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = httpRequest({ port, path, headers: { host } }, (res) => {
+        let body = ''
+        res.on('data', (chunk) => (body += chunk))
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+
+  test('dot segments, encoded or not, and a padded Host header do not reach another artifact', async () => {
+    const shared = store.publish({ title: 'Shared', files: { 'index.md': { content: Buffer.from('# shared page\n') } } }).id
+    store.setVisibility(shared, 'public')
+    const secret = store.publish({ title: 'Secret', files: { 'index.md': { content: Buffer.from('# top secret\n') } } }).id
+    const server = serve({ fetch: publicContent.fetch, port: 0, hostname: '127.0.0.1' })
+    await new Promise((resolve) => server.once('listening', resolve))
+    const port = (server.address() as AddressInfo).port
+    try {
+      assert.match((await rawGet(port, `/a/${shared}/v/1/`)).body, /shared page/)
+      const { token } = auth.contentToken(shared)
+      for (const dots of ['..', '%2e%2e', '%2E%2E', '.%2e']) {
+        for (const path of [
+          `/a/${shared}/v/1/${dots}/${dots}/${dots}/a/${secret}/v/1/`,
+          `/a/${shared}/v/1/${dots}/${dots}/${secret}/v/1/`,
+          `/t/${token}/a/${shared}/v/1/${dots}/${dots}/${dots}/a/${secret}/v/1/`,
+          `/t/${token}/a/${shared}/v/1/${dots}/${dots}/${secret}/v/1/`
+        ]) {
+          const response = await rawGet(port, path)
+          assert.doesNotMatch(response.body, /top secret/, path)
+        }
+      }
+      for (const host of [`pub-content.test/a/${secret}/v/1/?`, `0x7f.1/a/${secret}/v/1/#`, `127.1/a/${secret}/v/1/`]) {
+        const response = await rawGet(port, `/a/${shared}/v/1/`, host)
+        assert.doesNotMatch(response.body, /top secret/, host)
+      }
+    } finally {
+      await new Promise((resolve) => server.close(resolve))
+    }
   })
 })
