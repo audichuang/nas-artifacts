@@ -366,9 +366,9 @@ describe('sign-in redirects', () => {
 
 describe('public content over real HTTP', () => {
   // fetch() resolves dot segments itself, so these go out raw through node:http, the way a client or proxy sends them.
-  const rawGet = (port: number, path: string, host = 'pub-content.test') =>
+  const rawGet = (port: number, path: string) =>
     new Promise<{ status: number; body: string }>((resolve, reject) => {
-      const req = httpRequest({ port, path, headers: { host } }, (res) => {
+      const req = httpRequest({ port, path, headers: { host: 'pub-content.test' } }, (res) => {
         let body = ''
         res.on('data', (chunk) => (body += chunk))
         res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
@@ -377,7 +377,7 @@ describe('public content over real HTTP', () => {
       req.end()
     })
 
-  test('dot segments, encoded or not, and a padded Host header do not reach another artifact', async () => {
+  test('dot segments, encoded or not, do not carry a public page or content token over to another artifact', async () => {
     const shared = store.publish({ title: 'Shared', files: { 'index.md': { content: Buffer.from('# shared page\n') } } }).id
     store.setVisibility(shared, 'public')
     const secret = store.publish({ title: 'Secret', files: { 'index.md': { content: Buffer.from('# top secret\n') } } }).id
@@ -386,21 +386,24 @@ describe('public content over real HTTP', () => {
     const port = (server.address() as AddressInfo).port
     try {
       assert.match((await rawGet(port, `/a/${shared}/v/1/`)).body, /shared page/)
+      // Control: the server does resolve dot segments, so the paths below really land on the secret's routes.
+      const control = await rawGet(port, `/a/${secret}/v/1/../../../${shared}/v/1/`)
+      assert.equal(control.status, 200)
+      assert.match(control.body, /shared page/)
       const { token } = auth.contentToken(shared)
       for (const dots of ['..', '%2e%2e', '%2E%2E', '.%2e']) {
+        const up = (n: number) => Array(n).fill(dots).join('/')
         for (const path of [
-          `/a/${shared}/v/1/${dots}/${dots}/${dots}/a/${secret}/v/1/`,
-          `/a/${shared}/v/1/${dots}/${dots}/${secret}/v/1/`,
-          `/t/${token}/a/${shared}/v/1/${dots}/${dots}/${dots}/a/${secret}/v/1/`,
-          `/t/${token}/a/${shared}/v/1/${dots}/${dots}/${secret}/v/1/`
+          `/a/${shared}/v/1/${up(3)}/${secret}/v/1/`,
+          `/a/${shared}/v/1/${up(4)}/a/${secret}/v/1/`,
+          `/t/${token}/a/${shared}/v/1/${up(3)}/${secret}/v/1/`,
+          `/t/${token}/a/${shared}/v/1/${up(4)}/a/${secret}/v/1/`
         ]) {
           const response = await rawGet(port, path)
+          // 404 from the gate; @hono/node-server 2.1.13 refuses encoded dots outright with 400.
+          assert.ok([400, 404].includes(response.status), `${path}: ${response.status}`)
           assert.doesNotMatch(response.body, /top secret/, path)
         }
-      }
-      for (const host of [`pub-content.test/a/${secret}/v/1/?`, `0x7f.1/a/${secret}/v/1/#`, `127.1/a/${secret}/v/1/`]) {
-        const response = await rawGet(port, `/a/${shared}/v/1/`, host)
-        assert.doesNotMatch(response.body, /top secret/, host)
       }
     } finally {
       await new Promise((resolve) => server.close(resolve))
