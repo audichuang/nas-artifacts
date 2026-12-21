@@ -1,8 +1,10 @@
 // Turns every <div class="decision" data-id="…" data-options="A|B" data-recommend="A"> on the page into a choice
 // plus a note that the reader saves to the shared db (publish with --cap db). Agents read the answers back with
 // `node artifact.mjs db list <artifact-id> picks`: one doc per decision id, { choice, note, at }.
+// Every card also offers 「都不要，看備註」: the answer is then in the note.
 (function () {
   var COLLECTION = 'picks'
+  var NONE = '都不要，看備註'
   var boxes = [].slice.call(document.querySelectorAll('.decision[data-id]'))
   var summary = document.getElementById('decision-summary')
   var style = document.createElement('style')
@@ -25,7 +27,7 @@
 
   function build(box) {
     var id = box.dataset.id
-    var options = (box.dataset.options || '').split('|').map(function (s) { return s.trim() }).filter(Boolean)
+    var options = (box.dataset.options || '').split('|').map(function (s) { return s.trim() }).filter(Boolean).concat(NONE)
     var fs = document.createElement('fieldset')
     var legend = document.createElement('legend')
     legend.textContent = '你的決定'
@@ -86,12 +88,14 @@
     boxes.forEach(function (box) {
       var data = saved[box.dataset.id]
       var p = parts(box)
+      var decided = false
       if (data) {
-        box.querySelectorAll('input[type=radio]').forEach(function (r) { r.checked = r.value === data.choice })
+        box.querySelectorAll('input[type=radio]').forEach(function (r) { r.checked = r.value === data.choice; if (r.checked) decided = true })
+        // A newer version of the page can reword or drop the option picked earlier.
+        if (data.choice && !decided) p.state.textContent = '選項改過了，之前選的「' + data.choice + '」已不在，請重選。'
         // Never overwrite a note the reader is typing.
         if (document.activeElement !== p.note && !timers[box.dataset.id]) p.note.value = data.note || ''
       }
-      var decided = !!(data && data.choice)
       box.classList.toggle('done', decided)
       if (decided) done++
     })

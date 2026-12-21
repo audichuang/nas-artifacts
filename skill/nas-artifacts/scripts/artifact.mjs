@@ -337,7 +337,7 @@ async function publish(target, values) {
   duration(values.days)
   const source = resolve(target)
   if (!existsSync(source)) fail(`${target} does not exist`)
-  if (isTemporary(source)) console.error(`artifact: ${target} is in a temporary folder that gets cleared; once it is gone, the next publish has to checkout first or starts a duplicate page. Publish from a folder that lasts, such as <project>/.agent-work/<topic>/.`)
+  if (isTemporary(source)) console.error(`artifact: ${target} is in a temporary folder that gets cleared; once it is gone, the next publish has to checkout first or starts a duplicate page. Publish from a folder that lasts, such as .agent-work/<topic>/ in the project's main checkout.`)
   const paths = collectFiles(source)
   if (Object.keys(paths).length === 0) fail(`${target} has no files to publish`)
   const state = readJson(STATE_FILE, {})

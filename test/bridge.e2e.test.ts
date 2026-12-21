@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer, type Server } from 'node:http'
@@ -1540,4 +1540,43 @@ test('on a phone a long version label keeps the version picker one line, and pic
   await viewer.frameLocator('#frame').locator('h1').filter({ hasText: '第 3 版' }).waitFor({ timeout: 5000 })
   assert.equal(await shown.textContent(), 'v3 · 第三 · 最新')
   await viewer.close()
+})
+
+test('the decisions template counts "none of these" as an answer, and not a pick whose option was reworded away', { skip: !chromiumPath && 'no Chromium found' }, async () => {
+  const script = readFileSync(new URL('../skill/nas-artifacts/templates/decisions/decide.js', import.meta.url))
+  const page = (options: string) => ({
+    'index.md': { content: Buffer.from(`# D\n\n<p id="decision-summary"></p>\n\n<div class="decision" data-id="storage" data-options="${options}" data-recommend="B"></div>\n\n<script src="decide.js"></script>\n`) },
+    'decide.js': { content: script }
+  })
+  const { id } = store.publish({ title: 'Decisions', capabilities: ['db'], files: page('A|B') })
+  const reader = await browser.newPage()
+  const frame = reader.frameLocator('#frame')
+  const summary = (text: string) => frame.locator('#decision-summary').filter({ hasText: text }).waitFor({ timeout: 5000 })
+  await reader.goto(`http://localhost:${APP_PORT}/a/${id}`)
+  await summary('已決定 0 / 1')
+
+  await frame.getByLabel('都不要，看備註').check({ timeout: 5000 })
+  await summary('已決定 1 / 1')
+  await frame.getByLabel('A', { exact: true }).check()
+  await frame.locator('.state').filter({ hasText: '已儲存' }).waitFor()
+
+  store.update(id, { baseVersion: 1, files: page('A2|B') })
+  await reader.goto(`http://localhost:${APP_PORT}/a/${id}`)
+  await frame.locator('.state').filter({ hasText: '「A」' }).waitFor({ timeout: 5000 })
+  await summary('已決定 0 / 1')
+  await frame.getByLabel('A2').check()
+  await summary('已決定 1 / 1')
+  await reader.close()
+})
+
+test('on a phone the number column of a results table stays narrow, so the check beside the result shows', { skip: !chromiumPath && 'no Chromium found' }, async () => {
+  const { id } = store.publish({ title: 'Results', files: { 'index.md': { content: Buffer.from('| # | 結果 | 檢查 | 證據 |\n|---|---|---|---|\n| 1 | ✓ 通過 | 登入流程 | 圖 1 |\n| 2 | ✗ 不通過：30 秒逾時 | 匯出整年 | 問題 1 |\n') } } })
+  const phone = await browser.newPage({ viewport: { width: 375, height: 800 } })
+  await phone.goto(`http://localhost:${APP_PORT}/a/${id}`)
+  const cell = phone.frameLocator('#frame').locator('tbody tr').nth(1).locator('td')
+  await cell.first().waitFor()
+  const [number, check] = [await cell.nth(0).boundingBox(), await cell.nth(2).boundingBox()]
+  assert.ok(number && number.width < 50, `number column is ${number?.width}px`)
+  assert.ok(check && check.x + check.width <= 375, `the check column ends at ${check && check.x + check.width}px`)
+  await phone.close()
 })

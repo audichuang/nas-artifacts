@@ -20,10 +20,10 @@ Make a page when the answer has parts that relate to each other (a flow, states 
 
 ## Start from a template
 
-Copy one into a folder that lasts (the project's `.agent-work/<topic>/` or similar, not `/tmp`: the CLI remembers versions by local path, so a cleared folder cannot be continued and invites a duplicate page), edit it, publish the folder. `references/design.md` covers the rules before you write or restyle a page.
+Copy one into a folder that lasts and git ignores (`.agent-work/<topic>/` in the project's main checkout or similar; not `/tmp`, and not a git worktree that is removed after the merge: the CLI remembers versions by local path, so a cleared folder cannot be continued and invites a duplicate page), edit it, publish the folder. `references/design.md` covers the rules before you write or restyle a page.
 
 - `templates/report-md/`: a Markdown test or acceptance report laid out for fast checking (see Test reports below). Prefer it for test, review and acceptance reports with many screenshots: the server styles it, adds the table of contents, colours result cells and handles phone width, so there is no CSS to get wrong.
-- `templates/decisions/`: one card per open decision (what is at stake, a diagram or example, your recommendation with its evidence) and a choice plus note the user saves. Copy it with `decide.js`, publish with `--cap db`, and read the answers with `node "$A" db list <id> picks` (one doc per decision: `{ choice, note, at }`).
+- `templates/decisions/`: one card per open decision (what is at stake, a diagram or example, your recommendation with its evidence) and a choice plus note the user saves. Copy it with `decide.js`, publish with `--cap db`, and read the answers with `node "$A" db list <id> picks` (one doc per decision: `{ choice, note, at }`). `choice` 「都不要，看備註」 (on every card) means the note holds the answer; `null` means not decided yet. When you reword the options, give that card a new `data-id` so the old answer is not read as the new one.
 - `templates/report/`: long-form HTML report, for when the layout itself matters (cards, custom charts).
 - `templates/dashboard/`: KPIs, charts and a table. Data lives in `data.js`, so a refresh republishes only that file.
 - `templates/deck/`: a slide deck (see Slide decks below).
