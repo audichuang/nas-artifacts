@@ -82,6 +82,17 @@ describe('login-link', () => {
   })
 })
 
+test('publish from a temporary folder warns that it cannot be continued, and still publishes', async () => {
+  const folder = mkdtempSync(join(dir, 'tmp-warn-'))
+  writeFileSync(join(folder, 'index.md'), '# Temp')
+  const warned = await cli(['publish', folder], { TMPDIR: dir })
+  assert.equal(warned.code, 0, warned.stderr)
+  assert.match(warned.stderr, /temporary folder.*\.agent-work/)
+  const quiet = await cli(['publish', folder], { TMPDIR: join(dir, 'config') })
+  assert.equal(quiet.code, 0, quiet.stderr)
+  assert.doesNotMatch(quiet.stderr, /temporary folder/)
+})
+
 test('CLI persists the create key before a lost response and replays without making another artifact', async () => {
   const folder = mkdtempSync(join(dir, 'retry-'))
   writeFileSync(join(folder, 'index.md'), '# Retry')

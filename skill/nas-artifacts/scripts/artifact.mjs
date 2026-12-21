@@ -2,8 +2,8 @@
 // artifact — publish and manage pages on a nas-artifacts server. Zero dependencies; Node 20+.
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, hostname } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, hostname, tmpdir } from 'node:os'
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 
@@ -321,6 +321,14 @@ function duration(value) {
   return days
 }
 
+// The CLI tracks versions by local path, so a page published from a folder the OS clears cannot be continued from it.
+// macOS agents also write to /tmp, which is not tmpdir() there.
+function isTemporary(path) {
+  const real = (p) => { try { return realpathSync(p) } catch { return p } }
+  const target = real(path)
+  return [tmpdir(), ...(process.platform === 'darwin' ? ['/tmp'] : [])].some((root) => target === real(root) || target.startsWith(real(root) + sep))
+}
+
 function confirmationText(result) {
   return `Public sharing is not confirmed. Give the owner this confirmation URL: ${result.confirmationUrl}${result.signInConfirmationUrl && result.signInConfirmationUrl !== result.confirmationUrl ? `\nanywhere (sign in to confirm): ${result.signInConfirmationUrl}` : ''}`
 }
@@ -329,6 +337,7 @@ async function publish(target, values) {
   duration(values.days)
   const source = resolve(target)
   if (!existsSync(source)) fail(`${target} does not exist`)
+  if (isTemporary(source)) console.error(`artifact: ${target} is in a temporary folder that gets cleared; once it is gone, the next publish has to checkout first or starts a duplicate page. Publish from a folder that lasts, such as <project>/.agent-work/<topic>/.`)
   const paths = collectFiles(source)
   if (Object.keys(paths).length === 0) fail(`${target} has no files to publish`)
   const state = readJson(STATE_FILE, {})

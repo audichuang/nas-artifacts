@@ -23,7 +23,7 @@ const packageVersion = (name: string) =>
  * Library upgrades count themselves; bump the leading tags when you change what renderMarkdown (md) or
  * the Office renderers in pptx.ts, docx.ts and xlsx.ts emit.
  */
-export const RENDER_VERSION = ['md-6', 'pptx-7', 'docx-10', 'xlsx-9', ...['marked', 'marked-alert', 'marked-footnote', 'marked-cjk-friendly', 'highlight.js', 'pele'].map((name) => `${name}@${packageVersion(name)}`)].join(' ')
+export const RENDER_VERSION = ['md-7', 'pptx-7', 'docx-10', 'xlsx-9', ...['marked', 'marked-alert', 'marked-footnote', 'marked-cjk-friendly', 'highlight.js', 'pele'].map((name) => `${name}@${packageVersion(name)}`)].join(' ')
 
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
@@ -81,6 +81,8 @@ const ALERTS = [
   { type: 'caution', title: '注意' }
 ].map((variant) => ({ ...variant, icon: '' }))
 
+const STATUS_MARKS: [RegExp, string][] = [[/^\s*[✓✔✅]/u, 'pass'], [/^\s*[✗✘❌]/u, 'fail'], [/^\s*⚠/u, 'warn']]
+
 export type TocEntry = { depth: number; id: string; html: string }
 
 /**
@@ -114,7 +116,9 @@ export function markdownParser(options: { anchors: boolean; toc?: TocEntry[]; di
         const units = [...token.text].reduce((sum, char) => sum + (/[\u2e80-\uffff]/.test(char) ? 2 : 1), 0)
         const tag = token.header ? 'th' : 'td'
         const align = token.align ? ` align="${token.align}"` : ''
-        return `<${tag} class="${units <= 24 ? 'cell-short' : 'cell-long'}"${align}>${this.parser.parseInline(token.tokens)}</${tag}>\n`
+        // A result cell that opens with a pass/fail/warn mark gets its colour, so a long results table scans at a glance.
+        const mark = token.header ? undefined : STATUS_MARKS.find(([pattern]) => pattern.test(token.text))?.[1]
+        return `<${tag} class="${units <= 24 ? 'cell-short' : 'cell-long'}${mark ? ` status-${mark}` : ''}"${align}>${this.parser.parseInline(token.tokens)}</${tag}>\n`
       },
       // Pages only: past the first picture (the likely largest paint), pictures load as the reader nears them.
       image(token: Tokens.Image) {

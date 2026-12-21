@@ -61,6 +61,10 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .markdown-body .cell-short { white-space: nowrap; }
 .markdown-body .cell-long { min-width: 10em; }
 .markdown-body img { max-width: 100%; }
+/* Pictures in a table (before | after) stay thumbnails side by side; a click opens them large. */
+.markdown-body td img { max-width: min(360px, 38vw); }
+/* The cell's Markdown source (alt text, path) makes it count as a long cell; its width is the picture's. */
+.markdown-body td:has(> img:only-child) { min-width: 0; }
 .markdown-body hr { border: 0; border-top: 1px solid var(--border); margin: 24px 0; }
 
 /* Headings link to themselves; the table of contents sits beside the text on wide screens. */
@@ -124,6 +128,12 @@ body { margin: 0; background: var(--bg); color: var(--text); }
   .markdown-alert-warning { --alert: #d29922; }
   .markdown-alert-caution { --alert: #f85149; }
 }
+/* Result cells that open with ✓ ✗ ⚠ (tablecell in content-render.ts): coloured so failures stand out in a long table. */
+.markdown-body :is(.status-pass, .status-fail, .status-warn) { color: var(--status); background: color-mix(in srgb, var(--status) 10%, transparent); }
+.markdown-body .status-pass { --status: #1a7f37; } .markdown-body .status-fail { --status: #cf222e; } .markdown-body .status-warn { --status: #9a6700; }
+@media (prefers-color-scheme: dark) {
+  .markdown-body .status-pass { --status: #3fb950; } .markdown-body .status-fail { --status: #f85149; } .markdown-body .status-warn { --status: #d29922; }
+}
 .markdown-body .footnotes { margin-top: 40px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
 .markdown-body .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .markdown-body sup a[data-footnote-ref] { text-decoration: none; padding: 0 2px; }
@@ -137,6 +147,7 @@ body { margin: 0; background: var(--bg); color: var(--text); }
   }
   .markdown-alert-note { --alert: #0969da; } .markdown-alert-tip { --alert: #1a7f37; } .markdown-alert-important { --alert: #8250df; }
   .markdown-alert-warning { --alert: #9a6700; } .markdown-alert-caution { --alert: #cf222e; }
+  .markdown-body .status-pass { --status: #1a7f37; } .markdown-body .status-fail { --status: #cf222e; } .markdown-body .status-warn { --status: #9a6700; }
   .toc, .toc-inline, .markdown-body .anchor { display: none !important; }
   .markdown-layout.has-toc { display: block !important; }
   .markdown-body { max-width: none; padding: 0; }

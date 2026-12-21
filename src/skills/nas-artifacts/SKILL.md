@@ -14,6 +14,18 @@ Make a page when the answer has parts that relate to each other (a flow, states 
 - Working for another agent (a subagent, a dispatched worker): return text to it and do not publish, unless the task says to.
 - Before making a new page, `list` with a `query` for one on the same topic and `update` it instead.
 - After publishing, reply with the conclusion in two or three lines and the URL. Do not repeat the page's content in the reply.
+- A page the owner will keep coming back to (a tracker, a dashboard, a reference) keeps one artifact for good and shows when its data was last refreshed; a one-off (a test report, a review brief) is read once and acted on.
+
+## Test reports
+
+The owner reads most reports to decide one thing: can this merge or ship, and what must they do. Write them in Markdown so that takes seconds:
+
+- The first alert holds the verdict (通過, 不通過, 有條件通過) in one sentence and, as its own paragraph (a `>` line between), **要你做的事** (merge, decide, nothing): `[!CAUTION]` when something failed, `[!NOTE]` when all passed. At most three lines.
+- Under it, one bold line of counts: `**✓ 通過 10　✗ 不通過 1　⚠ 無法驗 1　— 未測 0**` (a line, not a table, so it fits a phone).
+- Then 「需要你看的」: every failure and every check not run, with its evidence and, for 無法驗, the substitute check you ran. Passes never come first.
+- Then the full check table, one result per row in the column right after `#` (so it shows on a phone without scrolling sideways), opening with `✓ 通過`, `✗ 不通過：<why>`, `⚠ 無法驗：<what you did instead>` or `— 未測`. The server colours cells that start with ✓ ✗ ⚠. Each row names its evidence (圖 N, a file, a section).
+- UI changes show 修改前 and 修改後 as the two columns of one table row; pictures in a table stay side-by-side thumbnails that open large on click.
+- Versions, SHAs, environment tables and logs go last, under 「環境與證據」.
 
 ## Publishing
 

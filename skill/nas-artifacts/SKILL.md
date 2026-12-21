@@ -14,16 +14,32 @@ Make a page when the answer has parts that relate to each other (a flow, states 
 - Working for another agent (a subagent, a dispatched worker): return text to it and do not publish, unless the task says to.
 - Before making a new page, look for one on the same topic (`list --q`) and publish a new version of it instead.
 - After publishing, reply with the conclusion in two or three lines and the URL. Do not repeat the page's content in the terminal.
+- Decide first how long the page stays useful. A one-off (a test report, a review brief, a prototype) is read once and acted on. A page the user keeps coming back to (a tracker, a dashboard, a reference) keeps one artifact for good, shows when its data was last refreshed (the dashboard template does), and gets refreshed by republishing; offer the user a scheduled job for that rather than letting it go stale.
+- Several open choices before you build (design options, scope, trade-offs only the user can settle): put them on one decisions page instead of asking them one by one, then read the answers back and continue.
+- When the user says a page's layout worked well, offer to keep it as a template for next time.
 
 ## Start from a template
 
-Copy one into a scratch folder, edit it, publish the folder. `references/design.md` covers the rules before you write or restyle a page.
+Copy one into a folder that lasts (the project's `.agent-work/<topic>/` or similar, not `/tmp`: the CLI remembers versions by local path, so a cleared folder cannot be continued and invites a duplicate page), edit it, publish the folder. `references/design.md` covers the rules before you write or restyle a page.
 
-- `templates/report-md/`: a Markdown report (conclusion, tables, screenshots, a chart, issues). Prefer it for test, review and acceptance reports with many screenshots: the server styles it, adds the table of contents, draws the chart and handles phone width, so there is no CSS to get wrong.
+- `templates/report-md/`: a Markdown test or acceptance report laid out for fast checking (see Test reports below). Prefer it for test, review and acceptance reports with many screenshots: the server styles it, adds the table of contents, colours result cells and handles phone width, so there is no CSS to get wrong.
+- `templates/decisions/`: one card per open decision (what is at stake, a diagram or example, your recommendation with its evidence) and a choice plus note the user saves. Copy it with `decide.js`, publish with `--cap db`, and read the answers with `node "$A" db list <id> picks` (one doc per decision: `{ choice, note, at }`).
 - `templates/report/`: long-form HTML report, for when the layout itself matters (cards, custom charts).
 - `templates/dashboard/`: KPIs, charts and a table. Data lives in `data.js`, so a refresh republishes only that file.
 - `templates/deck/`: a slide deck (see Slide decks below).
 - `templates/checklist/`: a shared tool on the `db` capability. Publish it with `--cap db`. Use it as the pattern for any live shared page.
+
+## Test reports
+
+The user reads most reports to decide one thing: can this merge or ship, and what do they need to do. Lay a report out so that takes seconds:
+
+- The first alert holds the verdict (通過, 不通過, 有條件通過) in one sentence and, as its own paragraph (a `>` line between), **要你做的事** (merge, decide, nothing). Use `[!CAUTION]` when something failed, `[!NOTE]` when all passed. At most three lines; details go below.
+- Right under it, one bold line of counts: `**✓ 通過 10　✗ 不通過 1　⚠ 無法驗 1　— 未測 0**` (a line, not a table, so it fits a phone).
+- Then 「需要你看的」: every failure and every check you could not run, each with its evidence and, for 無法驗, the substitute check you ran instead. Passes never come before these.
+- Then the full check table with one result per row in the column right after `#` (so it shows on a phone without scrolling sideways), opening with the fixed mark: `✓ 通過`, `✗ 不通過：<why>`, `⚠ 無法驗：<what you did instead>`, `— 未測`. The server colours cells that start with ✓ ✗ ⚠, so do not invent other marks. Each row names its evidence (圖 N, a file, a section).
+- A change to UI shows 修改前 and 修改後 as the two columns of one table row; pictures in a table stay side-by-side thumbnails and open large on click.
+- Versions, SHAs, ports, environment tables, fixtures and log excerpts go last, under 「環境與證據」. Say which results you ran and which you only read in code or inferred.
+- Revising a report after a fix: update the same artifact, update the verdict and counts, and `--label` what changed.
 
 ## Publish
 

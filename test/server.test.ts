@@ -331,6 +331,18 @@ describe('content origin', () => {
     assert.match(html, /<td class="cell-short" align="right"><strong>3<\/strong><\/td>/)
   })
 
+  test('markdown result cells that open with a pass, fail or warn mark get a status class; others and headers do not', async () => {
+    const md = '| 檢查 | 結果 |\n|---|---|\n| 登入 | ✓ 通過 |\n| 匯出 | ✗ 失敗 |\n| TAT | ⚠ 無法驗 |\n| 備註有 ✓ 在中間 | — 未測 |\n'
+    const { id } = await publish({ 'index.md': md })
+    const html = await (await content.request(`http://content.test/a/${id}/v/1/`)).text()
+    assert.match(html, /<td class="cell-short status-pass">✓ 通過<\/td>/)
+    assert.match(html, /<td class="cell-short status-fail">✗ 失敗<\/td>/)
+    assert.match(html, /<td class="cell-short status-warn">⚠ 無法驗<\/td>/)
+    assert.match(html, /<td class="cell-short">備註有 ✓ 在中間<\/td>/)
+    assert.match(html, /<td class="cell-short">— 未測<\/td>/)
+    assert.match(html, /<th class="cell-short">結果<\/th>/)
+  })
+
   test('markdown code blocks are highlighted on the server; unknown languages are only escaped', async () => {
     const md = '```js\nconst a = "<b>"\n```\n\n```nosuchlang\n<b>raw</b>\n```\n'
     const { id } = await publish({ 'index.md': md })
