@@ -1,0 +1,8 @@
+# Publishing through the `artifacts` MCP server
+
+For when the CLI cannot reach the server (no tailnet, no token, no shell) and your tools include an MCP server named `artifacts` (`https://artifacts.audichuang.app/mcp`, signed in by the owner through OAuth). Its tools are `list`, `get`, `read`, `publish`, `update`, `set_visibility`, `delete`, `comments`, `reply` and `errors`.
+
+- Files go inline as `{ path, content }`; text is utf8, pictures and Office files need `encoding: "base64"`. Keep MCP for text pages with few small assets; publish anything bigger with the CLI.
+- To change an artifact, `get` it for `currentVersion`, then `update` with `baseVersion` set to it, sending only changed files (`delete: true` removes one; the rest carry over). A `version_conflict` lists `changedFiles`: `read` those, merge, retry. `force` overwrites; like `--force`, only when the user asked.
+- New artifacts are private; the URL it returns opens for the owner signed in on the public address. Visibility and capabilities follow the same rules as the CLI. For `publish`, generate and keep an `idempotencyKey` before the first call and reuse it with the same payload within 7 days if the response is lost. An `idempotency_conflict` includes `details.id` for the existing artifact, if it still exists; use `get` and `update` instead of another create. `publish` and `set_visibility` accept `publicDays` (default 30, `null` permanent) when requesting public sharing; give the owner `confirmationUrl` to confirm themselves. A pending request is not a public link.
+- Nothing is configured, or a call says sign-in is needed: tell the user to add the server in their agent (HTTP transport, the URL above) and sign in. Do not fall back to another publishing service.

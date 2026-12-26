@@ -1,0 +1,74 @@
+[
+ {
+  "query": "OAuth 的 authorization code 加 PKCE 整個流程是怎麼運作的？我一直搞不懂各角色之間怎麼傳東西",
+  "should_trigger": true
+ },
+ {
+  "query": "家裡備份想換方案，restic、borg、Synology Hyper Backup 哪個比較適合我？",
+  "should_trigger": true
+ },
+ {
+  "query": "我的 Node 服務記憶體一直慢慢長大，可能有哪些原因？幫我排一下優先順序和怎麼查",
+  "should_trigger": true
+ },
+ {
+  "query": "匯出功能剛修好，檢查結果：登入通過、匯出一個月通過、匯出整年 30 秒逾時失敗、手機版面通過、大量資料沒有環境可以測。幫我整理給我看能不能合併",
+  "should_trigger": true
+ },
+ {
+  "query": "瀏覽器輸入網址按下 Enter 之後到畫面出來，中間發生了什麼事？",
+  "should_trigger": true
+ },
+ {
+  "query": "幫我做一份 10 頁的簡報，介紹我們家庭預算怎麼分配，下週要講給家人聽",
+  "should_trigger": true
+ },
+ {
+  "query": "看不懂你剛剛講的 Raft 選舉，畫個圖給我看",
+  "should_trigger": true
+ },
+ {
+  "query": "看一下昨天那份報告頁面有沒有人留言，有的話照著改",
+  "should_trigger": true
+ },
+ {
+  "query": "HTTP 429 是什麼意思？",
+  "should_trigger": false
+ },
+ {
+  "query": "git 怎麼把最後一個 commit 的訊息改掉？",
+  "should_trigger": false
+ },
+ {
+  "query": "你是被 coordinator 派工的子代理。請回報 TCP 與 UDP 的三個差異，把結果以文字回傳給上層代理。",
+  "should_trigger": false
+ },
+ {
+  "query": "幫我畫一張貓咪在咖啡廳的海報，直式的，要有復古感",
+  "should_trigger": false
+ },
+ {
+  "query": "把這篇論文做成 podcast，我通勤的時候要聽",
+  "should_trigger": false
+ },
+ {
+  "query": "用純文字簡單說明一下 REST 和 GraphQL 差在哪，不要做頁面",
+  "should_trigger": false
+ },
+ {
+  "query": "把 README.md 裡的 recieve 改成 receive",
+  "should_trigger": false
+ },
+ {
+  "query": "好，那就照你說的做，謝謝",
+  "should_trigger": false
+ },
+ {
+  "query": "幫我把這些做成簡報，明天開會要投影：1. 上季營收 120 萬，比前一季多 15% 2. 客訴從 40 件降到 22 件 3. 下季要做會員制和訂閱",
+  "should_trigger": true
+ },
+ {
+  "query": "選 Tailwind 還是純 CSS 好？我一個人維護一個小型後台",
+  "should_trigger": true
+ }
+]

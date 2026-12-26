@@ -1,0 +1,10 @@
+# CLI: less common situations
+
+- **The first publish lost its response** (timeout, network drop): rerun it on the same path within 7 days, without `--new`. The CLI saved a create key before sending, so it converges on the same artifact even if you edited the files since. `--new` starts a second artifact; an explicit `--id` overrides the pending create. After 7 days, check the server before clearing the pending local state.
+- **The CLI has no record of this folder for that artifact** (a new folder passed with `--id`, another machine): publish sends a full snapshot on top of the current version and prints a note. Files missing from your folder are removed remotely and no conflict is reported, so `checkout` first unless you mean to replace everything.
+- **Entry file**: the first of `index.html`, `index.md`, `index.slides.md`, `README.md`; else the only HTML/Markdown page (Office files beside it stay attachments); else the only Office file. Otherwise pass `--entry <path>`.
+- **Title**: without `--title` a first publish takes the page's `<title>` or first `#`, else the file or folder name; later publishes keep it. `--id <id>` publishes into that artifact; `--new` starts a new one from a path published before.
+- **Files outside a version**: `node "$A" asset upload <id> <file>` prints the URL to use in the page; `asset list <id>` shows ids, `asset delete <id> <assetId>` removes one.
+- **Old versions pile up**: `node "$A" prune <id> --keep N` (or `--all --keep N`) drops all but the newest N. It cannot be undone, so when the user asks to clean up without a number, ask for N first.
+- **Credentials**: `ARTIFACTS_TOKEN`, or `~/.config/nas-artifacts/config.json` (set once with `node "$A" config --token-stdin`). The token lives in the 1Password `Agent` vault, item `nas-artifacts publish token`; pipe it, never print it. Reads (list, get, read, comments, checkout) need no token. `login-link` prints a one-time link (valid 10 minutes) to enrol the owner's passkey.
+- **Sizes**: 16 MB per file (Office 64 MB), 64 MB and 511 files per publish, assets and uploads 15 MB.

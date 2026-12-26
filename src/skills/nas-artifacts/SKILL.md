@@ -50,7 +50,7 @@ The owner reads most reports to decide one thing: can this merge or ship, and wh
 ## Private by default; public only when the owner asks
 
 - New artifacts are private: only the owner can open them.
-- Request visibility `public` (on `publish` or with `set_visibility`) only when the owner asks. That is a request, not a public link: give the owner the returned `confirmationUrl`; they sign in and confirm it themselves (single use, 24 hours, tied to the current version). Never confirm it yourself. Only after they confirm does `publicUrl` work for anyone. `publicDays` proposes a duration (default 30, `null` permanent).
+- Request visibility `public` (on `publish` or with `set_visibility`) only when the owner says to make it public; that others may want to read it is not that request. It is a request, not a public link: give the owner the returned `confirmationUrl`; they sign in and confirm it themselves (single use, 24 hours, tied to the current version). Never confirm it yourself. Only after they confirm does `publicUrl` work for anyone. `publicDays` proposes a duration (default 30, `null` permanent).
 - `set_visibility` with `private` closes sharing at once.
 - A page that declares capabilities (`db`, `uploads`) cannot be public, and a public page cannot gain them.
 
