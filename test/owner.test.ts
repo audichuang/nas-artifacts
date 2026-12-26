@@ -339,6 +339,21 @@ describe('ending sessions', () => {
     assert.equal((await open(second)).status, 404)
     assert.equal((await open(auth.contentToken(id).token)).status, 200)
   })
+
+  test('removing a passkey is all or nothing: if its sessions cannot be ended, the passkey stays', () => {
+    auth.db.prepare("INSERT INTO passkeys (id, public_key, counter, name, created_at) VALUES ('k2', x'00', 0, 'old', '2026-01-01')").run()
+    const session = auth.createSession()
+    auth.db.exec("CREATE TEMP TRIGGER fail_rotation BEFORE INSERT ON settings BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+    try {
+      assert.throws(() => auth.removePasskey('k2'), /disk full/)
+    } finally {
+      auth.db.exec('DROP TRIGGER fail_rotation')
+    }
+    assert.ok(auth.listPasskeys().some((key) => key.id === 'k2'))
+    assert.ok(auth.isSession(session))
+    auth.removePasskey('k2')
+    assert.ok(!auth.isSession(session))
+  })
 })
 
 describe('enrolment links', () => {

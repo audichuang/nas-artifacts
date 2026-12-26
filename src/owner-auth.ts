@@ -156,10 +156,15 @@ export class OwnerAuth {
 
   /** Ends every session and, with a new content key, every content token: no 12-hour tail after signing out everywhere. */
   endAllSessions(): void {
+    this.endSessionsAfter(() => {})
+  }
+
+  private endSessionsAfter(change: () => void): void {
     // One transaction: a crash in between must not end the sessions yet keep the old content tokens valid.
     const key = randomBytes(32)
     this.db.exec('BEGIN IMMEDIATE')
     try {
+      change()
       this.db.prepare('DELETE FROM sessions').run()
       this.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('content_token_key', ?)").run(key.toString('base64'))
       this.db.exec('COMMIT')
@@ -200,10 +205,11 @@ export class OwnerAuth {
   }
 
   removePasskey(id: string): void {
-    const result = this.db.prepare('DELETE FROM passkeys WHERE id = ?').run(id)
-    if (result.changes === 0) throw new ArtifactError(404, 'not_found', 'No such passkey.')
-    // A removed passkey may belong to a lost device: whatever it opened ends with it.
-    this.endAllSessions()
+    // A removed passkey may belong to a lost device: whatever it opened ends with it, in the same transaction.
+    this.endSessionsAfter(() => {
+      const result = this.db.prepare('DELETE FROM passkeys WHERE id = ?').run(id)
+      if (result.changes === 0) throw new ArtifactError(404, 'not_found', 'No such passkey.')
+    })
   }
 
   private takeChallenge(flow: unknown, kind: Challenge['kind']): Challenge {
