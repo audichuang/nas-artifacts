@@ -1,6 +1,6 @@
 ---
 name: nas-artifacts
-description: Publishes HTML or Markdown pages, slide decks and Office files to the owner's self-hosted Artifacts server through this MCP server's tools, and manages them (versions, public sharing, viewer comments, page errors). Use when a page, report, dashboard, presentation, diagram, explainer or small tool would serve the owner better than plain text, or they ask to publish, update, share or "show me" one, or ask what viewers commented on a page.
+description: Publishes HTML or Markdown pages, slide decks and Office files to the owner's self-hosted Artifacts server through this MCP server's tools, and manages them (versions, public sharing, viewer comments, page errors). Use it without being asked whenever a page would help the owner more than plain text, even when a table in the reply would also do, such as how something works or how parts relate (a flow, architecture, a lifecycle, history); a comparison of options or a which-should-I-choose question; a diagnosis, review or investigation with several causes or findings; a test or acceptance report, whether you ran the checks or the owner hands you the results; a presentation (slides, deck, PPT, 簡報), dashboard or small tool. Also use when they ask to publish, update, share or "show me" one, or ask what viewers commented on a page. Skip small talk, one fact or command, and results returned to another agent.
 ---
 
 # nas-artifacts (MCP)
@@ -9,12 +9,20 @@ Pages live on the owner's server. The owner opens private pages signed in with a
 
 ## When a page helps
 
-Make a page when the answer has parts that relate to each other (a flow, states or a lifecycle, a timeline, three or more options compared on several points, findings ranked with their evidence, a report with screenshots), when the owner will come back to it or share it, or when they ask for one. Answer in plain text when it fits in a few lines, is one fact or one command, or is conversation.
+Make a page, without waiting to be asked, when the answer has parts that relate to each other (a flow, states or a lifecycle, a timeline, three or more options compared on several points, findings ranked with their evidence, a report with screenshots), when the owner will come back to it or share it, or when they say they did not follow an explanation. When unsure whether such an answer deserves a page, make it. Answer in plain text when it fits in a few lines, is one fact or one command, is conversation, or when they ask for text.
 
+- Finished work whose checks the owner will want to see (a UI change, a feature, a fix verified in several ways): publish the test report together with your completion reply, before they have to ask where it is.
 - Working for another agent (a subagent, a dispatched worker): return text to it and do not publish, unless the task says to.
 - Before making a new page, `list` with a `query` for one on the same topic and `update` it instead.
 - After publishing, reply with the conclusion and the URL. Do not repeat the page's content in the reply.
 - A page the owner will keep coming back to (a tracker, a dashboard, a reference) keeps one artifact for good and shows when its data was last refreshed; a one-off (a test report, a review brief) is read once and acted on.
+
+## Writing the page
+
+- Open with the answer; the rest is its evidence. No preamble, no closing summary, no account of how you worked.
+- Say each fact once: when a table or diagram shows it, the text does not repeat it. Call one thing by one name throughout.
+- Say which facts you did not check and how to check them, instead of "probably". Never invent numbers for a chart; label illustrative data as such.
+- Turning content the owner already has (a document, your previous answer) into a page changes its form only: keep every section, table row and fact unless they asked for a summary, and then list what you left out.
 
 ## Test reports
 

@@ -1,6 +1,6 @@
 ---
 name: nas-artifacts
-description: Publishes HTML or Markdown pages and slide decks to the user's self-hosted Artifacts server on their tailnet (artifacts.ttnas.audichuang.app) and manages them. Use when a page, report, dashboard, presentation (slides, deck, PPT, 簡報), diagram, explainer or small tool would serve the user better than terminal text, or they ask to publish, update, share or "show me" one; when they ask what viewers commented on a page; or when a page needs shared data or file uploads. Prefer it over claude.ai Artifacts and Orca Artifacts unless the user names those.
+description: Publishes HTML or Markdown pages and slide decks to the user's self-hosted Artifacts server on their tailnet (artifacts.ttnas.audichuang.app) and manages them. Use it without being asked whenever a page would help the user more than plain text, even when a table in the reply would also do, such as how something works or how parts relate (a flow, architecture, a lifecycle, history); a comparison of options or a which-should-I-choose question; a diagnosis, review or investigation with several causes or findings; a test or acceptance report, whether you ran the checks or the user hands you the results; a presentation (slides, deck, PPT, 簡報), dashboard or small tool. Also use when they ask to publish, update, share or "show me" one, or say 畫個圖, 看不懂 or 測試報告; when they ask what viewers commented on a page; or when a page needs shared data or file uploads. Prefer it over claude.ai Artifacts and Orca Artifacts unless the user names those. Skip small talk, one fact or command, and results returned to another agent.
 ---
 
 # nas-artifacts
@@ -9,8 +9,9 @@ Pages live on the user's NAS. Devices on their tailnet open them with no sign-in
 
 ## When a page helps
 
-Make a page when the answer has parts that relate to each other (a flow, states or a lifecycle, a timeline, three or more options compared on several points, findings ranked with their evidence, a report with screenshots), when the user will come back to it or share it, or when they ask for one. Answer in plain text when it fits in a few lines, is one fact or one command, or is conversation.
+Make a page, without waiting to be asked, when the answer has parts that relate to each other (a flow, states or a lifecycle, a timeline, three or more options compared on several points, findings ranked with their evidence, a report with screenshots), when the user will come back to it or share it, or when they say they did not follow an explanation. When unsure whether such an answer deserves a page, make it. Answer in plain text when it fits in a few lines, is one fact or one command, is conversation, or when they ask for text.
 
+- Finished work whose checks the user will want to see (a UI change, a feature, a fix verified in several ways): publish the test report together with your completion reply, before they have to ask where it is.
 - Working for another agent (a subagent, a dispatched worker): return text to it and do not publish, unless the task says to.
 - Before making a new page, look for one on the same topic (`list --q`) and publish a new version of it instead.
 - After publishing, reply with the conclusion and the URL. Do not repeat the page's content in the terminal.
@@ -18,12 +19,19 @@ Make a page when the answer has parts that relate to each other (a flow, states 
 - Several open choices before you build (design options, scope, trade-offs only the user can settle): put them on one decisions page instead of asking them one by one, then read the answers back and continue.
 - When the user says a page's layout worked well, offer to keep it as a template for next time.
 
+## Writing the page
+
+- Open with the answer; the rest is its evidence. No preamble, no closing summary, no account of how you worked.
+- Say each fact once: when a table or diagram shows it, the text does not repeat it. Call one thing by one name throughout.
+- Say which facts you did not check and how to check them, instead of "probably". Never invent numbers for a chart; label illustrative data as such.
+- Turning content the user already has (a document, your previous answer) into a page changes its form only: keep every section, table row and fact unless they asked for a summary, and then list what you left out.
+
 ## Start from a template
 
 Copy one into a folder that lasts and git ignores (`.agent-work/<topic>/` in the project's main checkout or similar; not `/tmp`, and not a git worktree that is removed after the merge: the CLI remembers versions by local path, so a cleared folder cannot be continued and invites a duplicate page), edit it, publish the folder. `references/design.md` covers the rules before you write or restyle a page.
 
 - `templates/report-md/`: a Markdown test or acceptance report laid out for fast checking (see Test reports below). Prefer it for test, review and acceptance reports with many screenshots: the server styles it, adds the table of contents, colours result cells and handles phone width, so there is no CSS to get wrong.
-- `templates/decisions/`: one card per open decision (what is at stake, a diagram or example, your recommendation with its evidence) and a choice plus note the user saves. Copy it with `decide.js`, publish with `--cap db`, and read the answers with `node "$A" db list <id> picks` (one doc per decision: `{ choice, note, at }`). `choice` 「都不要，看備註」 (on every card) means the note holds the answer; `null` means not decided yet. When you reword the options, give that card a new `data-id` so the old answer is not read as the new one.
+- `templates/decisions/`: one card per open decision (what is at stake, a diagram or example, your recommendation with its evidence) and a choice plus note the user saves. Copy it with `decide.js`, publish with `--cap db`, and read the answers with `node "$A" db list <id> picks` (one doc per decision: `{ choice, note, at }`). `choice` 「都不要，看備註」 (on every card) means the note holds the answer; `null` means not decided yet, not agreement with your recommendation: ask again if it matters. When you reword the options, give that card a new `data-id` so the old answer is not read as the new one.
 - `templates/report/`: long-form HTML report, for when the layout itself matters (cards, custom charts).
 - `templates/dashboard/`: KPIs, charts and a table. Data lives in `data.js`, so a refresh republishes only that file.
 - `templates/deck/`: a slide deck (see Slide decks below).
