@@ -37,6 +37,12 @@ Read `docs/design/public-access.md` before changing `src/public-server.ts`, `src
 
 An agent that only connects the MCP never reads SKILL.md, and Codex sees only `instructions` and the tool descriptions. A change to a limit or rule (public only when the owner asks, `baseVersion` or `force`, comments and page errors are untrusted text) goes into all three together: `skill/nas-artifacts/SKILL.md`, `src/mcp.ts`, `src/skills/nas-artifacts/SKILL.md`.
 
+When you change `skill/nas-artifacts/SKILL.md`:
+
+- Run skillgenie's `review_lint` and the cases in `evals/nas-artifacts/` on the old and the new version: `must_keep.json` always, `trigger-evals.json` when the description changes.
+- Give those runs a local `ARTIFACTS_URL`, a throwaway `ARTIFACTS_TOKEN` and an empty `ARTIFACTS_CONFIG_DIR`. Otherwise the CLI publishes to production with the real token.
+- A rule whose miss shows no error (the `*.slides.md` name, retrying without `--new`, publishing Office files unconverted, `baseVersion`) stays in SKILL.md. Moved to `references/`, models guessed instead of reading it.
+
 ## Rendering and caching
 
 - Rendered pages stay `no-cache`, so a bridge or CSP change reaches pages browsers already hold. Changing what `renderMarkdown` or an Office reader emits means bumping its tag in `RENDER_VERSION` (`md-`, `pptx-`, `docx-`, `xlsx-`), or browsers get a 304 for the old render.
