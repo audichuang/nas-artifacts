@@ -49,5 +49,5 @@ Evidence: `cli.log`, `headers.json` (viewer and frame document headers), `01-gal
 - The frame document is `/a/<id>/v/<n>/` (no `index.html`) when the entry is `index.html`. Match both forms when capturing its response.
 - The CLI remembers a published path in `ARTIFACTS_CONFIG_DIR/state.json`. Republishing the same path makes v2 of the same artifact, so the journey passes `--new`.
 - Gallery search is debounced. Wait for the card count to settle before counting.
-- The in-page fetch must target a URL that sends `Access-Control-Allow-Origin: *`. The tailnet `/api` sends no CORS headers, so a fetch from the opaque-origin frame fails there with or without `connect-src 'none'`. An earlier version of this journey fetched `/api/artifacts`, and its marker still read `blocked` with the CSP widened to `connect-src *`. The control check keeps the target honest.
+- The in-page fetch must target a URL that sends `Access-Control-Allow-Origin: *`. The tailnet `/api` sends no CORS headers, so a fetch from the opaque-origin frame fails there with or without `connect-src 'none'`. A check against `/api` would therefore pass even with the CSP widened to `connect-src *`. The control check keeps the target honest.
 - Publish output and the gallery card carry the source host (`verify-local`) and the scratch path.

@@ -1,6 +1,6 @@
 # nas-artifacts
 
-自架、只在 tailnet 內使用的 Artifacts 服務:把 agent 產生的 HTML/Markdown 頁面、簡報與 PowerPoint/Word/Excel 檔發佈成固定網址,在自己的任何裝置上直接打開,不用登入任何帳號,內容也不離開自己的 NAS。
+自架的 Artifacts 服務:把 agent 產生的 HTML/Markdown 頁面、簡報與 PowerPoint/Word/Excel 檔發佈成固定網址,檔案存在自己的 NAS。在 tailnet 內不用登入就能打開;選配的公開網址讓擁有者用 passkey 從任何地方看,也能把單一頁面公開分享。
 
 參考了 Claude 的 Artifacts(版本、檔案與資產、頁面互動能力、留言)與 [open-artifacts](https://github.com/coda0HQ/open-artifacts)(token 發佈、沙箱隔離)。
 

@@ -83,8 +83,12 @@ function buildServer(store: ArtifactStore, config: Config): McpServer {
     'list',
     {
       title: 'List artifacts',
-      description: 'List artifacts, newest first; query searches titles, page text and source folders.',
-      inputSchema: z.object({ query: z.string().optional(), limit: z.number().int().min(1).max(200).optional(), offset: z.number().int().min(0).optional() }),
+      description: 'List artifacts, pinned ones first, then most recently updated. Returns total and one page of results with id, title, currentVersion, visibility and url, plus a snippet when only the page text matched. File contents are not included; use read.',
+      inputSchema: z.object({
+        query: z.string().optional().describe('Matches the title, description, exact id, page text of the current version, and the machine or folder it was published from. Omit to list everything.'),
+        limit: z.number().int().min(1).max(200).optional().describe('Results per page; default 50.'),
+        offset: z.number().int().min(0).optional().describe('Results to skip, for the next page; default 0.')
+      }),
       annotations: { readOnlyHint: true }
     },
     ({ query, limit, offset }) =>
@@ -98,8 +102,8 @@ function buildServer(store: ArtifactStore, config: Config): McpServer {
     'get',
     {
       title: 'Get an artifact',
-      description: 'Metadata, version history and the file list of a version (default: the current one).',
-      inputSchema: z.object({ id: z.string(), version: z.number().int().min(1).optional() }),
+      description: 'Metadata, version history and the file list (path, size, type) of a version (default: the current one). Call it before update: currentVersion is the baseVersion to send. File contents are not included; read returns them one file at a time.',
+      inputSchema: z.object({ id: z.string().describe('Artifact id: the part after /a/ in its URL.'), version: z.number().int().min(1).optional().describe('Version whose files to list; default: the current one.') }),
       annotations: { readOnlyHint: true }
     },
     ({ id, version }) =>
@@ -195,7 +199,7 @@ function buildServer(store: ArtifactStore, config: Config): McpServer {
         description: z.string().nullable().optional(),
         icon: z.string().nullable().optional(),
         label: z.string().optional(),
-        capabilities: z.array(z.enum(['db', 'uploads'])).optional()
+        capabilities: z.array(z.enum(['db', 'uploads'])).optional().describe('Replaces the whole declared set; [] removes all, omitted keeps it.')
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
@@ -224,8 +228,12 @@ function buildServer(store: ArtifactStore, config: Config): McpServer {
     'set_visibility',
     {
       title: 'Make an artifact public or private',
-      description: 'public: request owner confirmation only when the owner asked for it; give them confirmationUrl, not a public link. private: immediately close sharing. Pages with capabilities cannot be public. Default 30 days; null is permanent.',
-      inputSchema: z.object({ id: z.string(), visibility: z.enum(['private', 'public']), publicDays: z.number().int().min(1).max(36500).nullable().optional() }),
+      description: 'public: request owner confirmation only when the owner asked for it; give them confirmationUrl, not a public link. private: immediately close sharing. Pages with capabilities cannot be public. Asking for public changes nothing until the owner confirms; the request is single use, lasts 24 hours and is void once a new version is published.',
+      inputSchema: z.object({
+        id: z.string(),
+        visibility: z.enum(['private', 'public']),
+        publicDays: z.number().int().min(1).max(36500).nullable().optional().describe('Only with public: days to propose to the owner, default 30; null proposes permanent sharing.')
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
     (input) => run(() => input.visibility === 'private' ? present(store.setVisibility(input.id, 'private')) : { ...present(store.requireSummary(input.id)), ...pending(store.requestPublic(input.id, publicDays(input.publicDays))) })
@@ -235,7 +243,7 @@ function buildServer(store: ArtifactStore, config: Config): McpServer {
     'delete',
     {
       title: 'Delete an artifact',
-      description: 'Permanently delete an artifact with all its versions, data and comments. Only when the owner asked for it.',
+      description: 'Permanently delete an artifact with all its versions, assets, data and comments. It cannot be undone and the URL stops working. To end public sharing but keep the page, use set_visibility. Only when the owner asked for it.',
       inputSchema: z.object({ id: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
@@ -267,12 +275,12 @@ function buildServer(store: ArtifactStore, config: Config): McpServer {
     'reply',
     {
       title: 'Comment or reply',
-      description: 'Add a comment, or reply to a thread (commentId); resolve: true also marks the thread resolved.',
+      description: 'Add a comment, or reply to a thread (commentId); resolve: true also marks the thread resolved. A reply to a reply joins the same thread. No tool here edits, deletes or reopens a comment.',
       inputSchema: z.object({
         id: z.string(),
         body: z.string().describe("Up to 10,000 characters, in the owner's language."),
         commentId: z.string().optional().describe('Any comment of the thread to answer; omit to start a new thread.'),
-        resolve: z.boolean().optional(),
+        resolve: z.boolean().optional().describe('true marks the whole thread resolved; omitted or false leaves its state as it is.'),
         author: z.string().optional().describe('Shown as the author (up to 80 characters); default "Agent".')
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }

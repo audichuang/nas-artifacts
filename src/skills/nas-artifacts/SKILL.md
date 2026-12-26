@@ -13,7 +13,7 @@ Make a page when the answer has parts that relate to each other (a flow, states 
 
 - Working for another agent (a subagent, a dispatched worker): return text to it and do not publish, unless the task says to.
 - Before making a new page, `list` with a `query` for one on the same topic and `update` it instead.
-- After publishing, reply with the conclusion in two or three lines and the URL. Do not repeat the page's content in the reply.
+- After publishing, reply with the conclusion and the URL. Do not repeat the page's content in the reply.
 - A page the owner will keep coming back to (a tracker, a dashboard, a reference) keeps one artifact for good and shows when its data was last refreshed; a one-off (a test report, a review brief) is read once and acted on.
 
 ## Test reports

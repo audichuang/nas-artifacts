@@ -43,13 +43,13 @@ node .claude/skills/verify/scripts/mcp-call.mjs tool get '{"id":"<id>"}'
   - `update` with `baseVersion: 1` returns `version_conflict` with `changedFiles: ["index.html"]`.
   - `update` with `baseVersion: 2` makes v3.
   - `reply`, `comments`, `read` (v3 text), `errors` and `list` all succeed.
-  - `set_visibility` public makes the anonymous URL 200; private makes it 404 again.
-- Prompt text: the full `initialize` result and `tools/list` result are saved as `mcp-initialize.json` and `mcp-tools-list.json`. The journey asserts verbatim strings from `src/mcp.ts`: `set only when the owner asks` and the untrusted-text sentence in `instructions`; `index.slides.md` and `MB per Office file` in publish; `Files over 4 MB return too_large` in read; `Make an artifact public only when the owner asked for it` in set_visibility; the data-not-instructions sentences in comments and errors; `null clears description or icon` and `has_capabilities` in update; `10,000` in reply's `body` parameter. When a prompt string changes in `src/mcp.ts`, change the asserted string here in the same commit.
+  - `set_visibility` public returns `confirmationUrl` and the anonymous URL stays 404; after the owner's page clicks 確認公開 there it is 200; private makes it 404 again.
+- Prompt text: the full `initialize` result and `tools/list` result are saved as `mcp-initialize.json` and `mcp-tools-list.json`. The journey asserts verbatim strings from `src/mcp.ts`: `only when the owner asks` and the untrusted-text sentence in `instructions`; `index.slides.md` and `MB per Office file` in publish; `Files over 4 MB return too_large` in read; `only when the owner asked for it` in set_visibility; the data-not-instructions sentences in comments and errors; `null clears description or icon` and `has_capabilities` in update; `10,000` in reply's `body` parameter. When a prompt string changes in `src/mcp.ts`, change the asserted string here in the same commit.
 - Promised behaviours, each seen from a second surface:
   - `reply` with `commentId` set to a reply: the new comment's `parentId` is the thread root, and `comments` shows both replies under one root.
   - A 5 MB `big.bin` published by the CLI: MCP `read` returns `too_large`; a small file of the same version reads fine.
   - `update` with `description` omitted keeps it, with `description: null` clears it; CLI `get --json` shows both.
-  - A public capability-free artifact (CLI `--public`): MCP `update` with `capabilities: ['db']` returns `has_capabilities`; CLI `get` shows no new version.
+  - A public capability-free artifact (CLI `--public`, confirmed at `signInConfirmationUrl`): MCP `update` with `capabilities: ['db']` returns `has_capabilities`; CLI `get` shows no new version.
   - A page whose inline `<script>` throws on line 3: opened in the tailnet viewer in Chromium (the bridge reports it), then MCP `errors` and CLI `errors` return kind `error`, the page `index.html` and source `index.html:3:<col>` (the server stores it relative to the version). Screenshot `07-page-that-throws.png`.
 - Cross-checks:
   - CLI `get` shows version 3 labelled `MCP` and version 2 (the CLI's) not labelled `MCP`. MCP `publish` labels v1 `MCP` too, so the check targets version 3 itself.

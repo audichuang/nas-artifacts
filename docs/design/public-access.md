@@ -1,6 +1,6 @@
-# 公開網址、擁有者登入與遠端 MCP（設計稿）
+# 公開網址、擁有者登入與遠端 MCP
 
-狀態：擁有者確認三階段（2026-11-18）。階段 1 已上線（`src/public-server.ts`）；階段 2 已實作（`src/owner-auth.ts`、公開 app 的 session 閘門、內容 token）；階段 3 已實作（`src/oauth.ts`、`src/mcp.ts`）。定案寫在各自的段落。
+三階段都已上線：公開唯讀（`src/public-server.ts`）、擁有者登入（`src/owner-auth.ts`、公開 app 的 session 閘門、內容 token）、遠端 MCP（`src/oauth.ts`、`src/mcp.ts`）。不能退回的規則寫在 `AGENTS.md`，這裡記理由、數值與取捨；兩者不同時以程式碼為準並一起改正。
 
 ## 目標
 
@@ -37,8 +37,9 @@ tailnet 上原本的兩個 port 在三個階段都**完全不變**：既有網�
 ## 可見性
 
 - `artifacts.visibility TEXT NOT NULL DEFAULT 'private'`；既有 artifact 全部是私人，部署後外網看不到任何東西，直到擁有者把某頁設為公開。
-- 設定方式：CLI `publish --public`／`--private`、`artifact visibility <id> public|private`（需 token，走 tailnet）；tailnet 檢視頁的 ⋯ 選單也能切換。登入狀態與公開開關不放在手機上會自動收起的工具列。
-- **宣告了互動能力（`--cap db,uploads`）的 artifact 不能設為公開**：那些頁面依賴寫入，公開面又不開放任何寫入。正式站目前 38 個 artifact 中 0 個有宣告。
+- 設定方式：CLI `publish --public`／`--private`、`artifact visibility <id> public|private`（需 token，走 tailnet），或 MCP 的 `set_visibility`。設成公開只是提出請求，私人則立即生效。登入狀態與公開開關不放在手機上會自動收起的工具列。
+- **公開要由擁有者確認**：請求產生一次性確認網址（24 小時、綁定當下版本，發新版就失效），在 tailnet 上或以 passkey 登入公開端後開啟，選期限、按「確認公開」才生效；在那之前公開網址仍是 404。期限預設從確認起 30 天，可選 1–36500 天或永久，每次讀取都檢查是否到期。這個機制之前就公開的頁面沒有到期日，保持永久。
+- **宣告了互動能力（`--cap db,uploads`）的 artifact 不能設為公開**，公開中的也不能加上能力：那些頁面依賴寫入，公開面又不開放任何寫入。
 - CLI 發佈後印的網址：tailnet 網址照舊；公開頁另印 `public:`，私人頁另印 `anywhere (sign in):`（公開網域，開啟時要 passkey 登入）。
 - 公開的只有**目前版本**：報告常是先寫內部草稿、修過才分享，舊版本只留在 tailnet。發新版後公開網址自動顯示新版，舊版的 content 網址回 404。
 
@@ -48,32 +49,37 @@ tailnet 上原本的兩個 port 在三個階段都**完全不變**：既有網�
 
 | 路由 | 條件 |
 |---|---|
-| `GET /a/:id` | artifact 為公開；回一個**另寫的小型公開檢視頁**（標題、版本選單、iframe、下載原檔），不重用 tailnet 的 `viewer.js` |
-| `GET /static/*`、`/healthz` | 一律 |
+| `GET /a/:id` | artifact 為公開；回一個**另寫的小型公開檢視頁**（標題、更新日期、iframe、下載原檔），不重用 tailnet 的 `viewer.js` |
+| `GET /static/*`（只有登入與公開頁用到的幾個檔）、`/healthz` | 一律 |
+| `/login`、`/enroll`、`/auth/*`、OAuth 與 `/mcp` | 登入與授權流程，見後面兩節 |
 | `GET /api/artifacts/:id/files/*` | 公開；下載原檔 |
 | content：`/a/:id/v/:n/*`、`/a/:id/assets/*`、`/_/bridge.js`、`/_/markdown.css` | 公開 |
 
 不回給匿名訪客的欄位：發佈機器名與本機資料夾（`source_host`、`source_path`）、留言數、錯誤數、互動能力清單、版本標籤（`--label` 可能寫內部資訊，只顯示版本號與日期）。
 
-檢視頁的標題、版本清單直接畫在 HTML 裡，所以公開面不需要 JSON API 與事件串流；新版本要重新整理才看得到（階段 1 的取捨）。
+檢視頁的標題與日期直接畫在 HTML 裡，所以公開面不需要 JSON API 與事件串流；新版本要重新整理才看得到（階段 1 的取捨）。
 
-公開面**完全沒有寫入路徑**：留言、釘選、頁面錯誤回報、`db`、`uploads`、`PUT …/slides`、Office 編輯、發佈、更新、刪除、prune 都不掛。發佈仍走 tailnet（所有發佈的機器都在 tailnet 上）。`export.pptx` 也不掛：它是匿名可觸發的伺服器端運算。
+公開面**完全沒有寫入路徑**：留言、釘選、頁面錯誤回報、`db`、`uploads`、`PUT …/slides`、Office 編輯、發佈、更新、刪除、prune 都不掛。發佈走 tailnet 的 CLI，或帶 OAuth token 的 `/mcp`。`export.pptx` 也不掛：它是匿名可觸發的伺服器端運算。
 
 不在白名單：`GET /`（圖庫）、`GET /api/artifacts`（列表、搜尋）、comments、errors、diff、assets 列表、export、所有 token 路由。
 
 ### 快取：Cloudflare 邊緣不能留住內容
 
-版本檔案現在送 `Cache-Control: public, max-age=31536000, immutable`（`src/content-server.ts` `serveFile`、Office 圖片路由）。經過 Cloudflare 代理時，邊緣會依副檔名快取圖片等靜態檔；頁面改回私人後，邊緣與瀏覽器仍會回舊的公開副本，階段 2 的過期 token 網址也一樣。
+tailnet 的版本檔案送 `immutable`。同樣的標頭經過 Cloudflare 時，邊緣會依副檔名快取圖片等靜態檔；頁面改回私人後，邊緣與瀏覽器仍會回舊的公開副本，過期的 token 網址也一樣。
 
-- 公開 listener 的所有回應一律 `Cache-Control: private, no-store`（或 `private, max-age=…` 只給瀏覽器），並用 `cf` 對兩個公開 host 設 cache bypass 規則，兩道都做。
+- 公開 listener 的所有回應一律 `Cache-Control: private, no-cache`，已自帶 `no-store` 的（例如 token 回應）保留。Cloudflare 另對兩個公開 host 設了不快取的規則當第二道（記在 nas-ops `hosts/ttnas/cloudflare/deployments.md`），不要當成多餘的刪掉。
 - tailnet listener 維持現狀。
 - 測試：公開頁的圖片取得一次 → 改回私人 → 同網址立刻 404，回應標頭沒有 `public`。
 
+### Cloudflare WAF
+
+公開 content host 前面有一條 WAF 規則，只放行 `/a/`、`/t/`、`/_/` 與 `/healthz` 底下的 `GET`／`HEAD`（記在 nas-ops `hosts/ttnas/cloudflare/deployments.md`）。新增公開 content 路徑要先放寬它，否則在邊緣就是 403。
+
 ### 每組 listener 各自的 origin
 
-目前只認一組 origin 的地方，公開面都要用公開的那組：bridge.js 內嵌的 `__APP_ORIGIN__`（postMessage 的對象）、content CSP 的 `frame-ancestors`、檢視頁的 `frame-src`、頂層開啟時的轉址、API 回傳的 `url`／`contentUrl`。做法是 content server 與 app server 依 listener 建兩個實例，各自帶自己的 `{ appOrigin, contentOrigin }`，而不是在同一個實例裡看 Host 標頭分支。
+公開面都要用公開那組 origin 的地方：bridge.js 內嵌的 `__APP_ORIGIN__`（postMessage 的對象）、content CSP 的 `frame-ancestors`、檢視頁的 `frame-src`、頂層開啟時的轉址、API 回傳的 `url`／`contentUrl`。做法是 content server 與 app server 依 listener 建兩個實例，各自帶自己的 `{ appOrigin, contentOrigin }`，而不是在同一個實例裡看 Host 標頭分支。
 
-擁有者登入後（階段 2），公開面開放和 tailnet 相同的檢視能力（私人頁、所有版本、留言、釘選、頁面錯誤、互動能力、簡報編輯）；發佈、更新、刪除、prune、可見性只認 MCP 的 OAuth access token，瀏覽器 session 不能發佈。publish token（Bearer）路由**不掛在公開 listener**：CLI 仍走 tailnet，token 不多一面對外的牆。
+擁有者登入後（階段 2），公開面開放和 tailnet 相同的檢視能力（私人頁、所有版本、留言、釘選、頁面錯誤、互動能力、Markdown 簡報編輯；沒有 Office 編輯）；發佈、更新、刪除、請求公開只認 MCP 的 OAuth access token；瀏覽器 session 不能發佈，只能確認已存在的公開請求。publish token（Bearer）路由**不掛在公開 listener**：CLI 仍走 tailnet，token 不多一面對外的牆。
 
 ## 擁有者登入（階段 2）
 
@@ -120,12 +126,13 @@ tailnet 上原本的兩個 port 在三個階段都**完全不變**：既有網�
 
 擁有者決定（2026-11-18）：**所有 client 同一套認證，OAuth 2.1**。Claude Code、Codex、claude.ai 網頁與手機 App 都走同一個流程；MCP 上沒有 publish token 或固定標頭的路徑。
 
-- 公開 app 新增 `POST /mcp`（MCP Streamable HTTP，無狀態、JSON 回應；`@modelcontextprotocol/server` 直接掛在 Hono：2026-07-28 走 `createMcpHandler`，2025-11-25 由 `isLegacyRequest` 分流到 JSON 回應的 Web 標準 transport）。只在公開 listener 上有，tailnet 不掛。
-- 工具：`publish`（檔案內容以 utf8 或 base64 傳）、`update`（必帶 `baseVersion` 或 `force`，衝突回錯誤與 `changedFiles`，和 CLI 同一套契約）、`list`、`read`、`comments`、`reply`、`set_visibility`、`delete`、`errors`。
+- 公開 app 新增 `POST /mcp`（MCP Streamable HTTP，無狀態、JSON 回應；`@modelcontextprotocol/server` 直接掛在 Hono：2026-07-28 走 `createMcpHandler`，2025-11-25 由 `isLegacyRequest` 分流到 JSON 回應的 Web 標準 transport，因為 SDK 內建的舊版相容路徑回 SSE）。SDK 不驗 token，也不會從標頭填 `authInfo`，所以 `mountMcp` 先驗 Bearer 再分流，`server/discover` 與 `skills/*` 也一樣。只在公開 listener 上有，tailnet 不掛。
+- 契約同時寫在 `instructions`、工具描述與 MCP 技能：2026-07-28 的 client 可讀 `skill://nas-artifacts/SKILL.md`，Codex 等 2025-11-25 的 client 只看得到前兩者。
+- 工具：`publish`（檔案內容以 utf8 或 base64 傳）、`get`、`update`（必帶 `baseVersion` 或 `force`，衝突回錯誤與 `changedFiles`，和 CLI 同一套契約）、`list`、`read`、`comments`、`reply`、`set_visibility`、`delete`、`errors`。
 - 這個 app 自己當 authorization server，依 MCP authorization spec（2026-07-28 版）：
   - `/.well-known/oauth-protected-resource`（RFC 9728，含 `/mcp` 路徑版），`/mcp` 未授權回 401 與 `WWW-Authenticate: Bearer resource_metadata="…"`。
   - `/.well-known/oauth-authorization-server`（RFC 8414）。授權回應帶 `iss`（RFC 9207）。
-  - 動態用戶端註冊（RFC 7591，只收 public client、`token_endpoint_auth_method: none`）。redirect URI 只收 https，或 `http://localhost`／`127.0.0.1` 的 loopback。只清掉超過一天、從未完成授權的註冊（用過的 client id 會被 client 拿來重新登入，刪了會卡住），總數上限 200。Client ID Metadata Documents 先不做（要從伺服器向外抓網址）；三個目標 client 實測都能用動態註冊，有 client 只支援 CIMD 再補。
+  - 動態用戶端註冊（RFC 7591，只收 public client、`token_endpoint_auth_method: none`）。redirect URI 只收 https、`http://localhost`／`127.0.0.1` 的 loopback，或原生 App 帶點號的自訂 scheme（RFC 8252）。只清掉超過一天、從未完成授權的註冊（用過的 client id 會被 client 拿來重新登入，刪了會卡住），總數上限 200。Client ID Metadata Documents 先不做（要從伺服器向外抓網址）；三個目標 client 實測都能用動態註冊，有 client 只支援 CIMD 再補。
   - 授權參數錯（缺 PKCE、scope 或 resource 不對）在本站顯示錯誤，不轉回 client：任何人都能註冊回呼，錯誤轉址會跳過寫明目的地的同意頁。
   - 授權碼流程只接受 PKCE S256；`resource` 參數必須是本服務的 `/mcp`，token 綁定這個 audience，`/mcp` 驗證時再檢查。
   - 授權頁要求 passkey 登入（階段 2 的 session），顯示 client 名稱與 redirect host，擁有者按「允許」才發碼。同意送出用 fetch 加 `x-artifact-client` 標頭（擋 CSRF），不是表單。
@@ -137,7 +144,6 @@ tailnet 上原本的兩個 port 在三個階段都**完全不變**：既有網�
 
 - 一上公開網域，發佈、刪除只剩 publish token 一道牆（tailnet 不再是外圈）。token 維持 32 bytes 以上隨機值，只存摘要。
 - 公開面要加：每個 IP 的請求速率上限（`/auth/*`、`/oauth/*`、`/mcp`）。**現況：沒有**。zone 是 Free 方案，`http_ratelimit` 只能有 1 條，已被 okibus 用掉（2026-11-18 加第二條被拒：`[50001] exceeded the maximum number of rules in the phase http_ratelimit: 2 out of 1`）；程式也不能依 IP 限（區網可直連公開 port、偽造 `CF-Connecting-IP`）。匿名可塞的東西（登入 ceremony、OAuth 註冊）都有上限，滿了淘汰最舊、沒用過的；request body 上限沿用現有值；所有回應帶 `X-Robots-Tag: noindex`。
-- AGENTS.md 第一段（「只給一個人在 tailnet 上看」）、memory「個人使用不做防禦」改寫：公開面的輸入上限、速率限制屬信任邊界，必須做。
 - 每條公開面路由、可見性切換、匿名寫入被拒、私人頁 404、內容 token 範圍，都要有先紅後綠的 real-Chromium e2e。
 
 ## 資料遷移與回滾
@@ -145,10 +151,3 @@ tailnet 上原本的兩個 port 在三個階段都**完全不變**：既有網�
 - 新欄位 `visibility` 可預設、舊 image 不讀它；新表 `passkeys`、`sessions`、`login_links`、`settings`（內容 token 金鑰）、`oauth_clients`、`oauth_codes`、`oauth_tokens` 只增不改。回滾到舊 image：公開 listener 消失、外網全部斷，tailnet 照常。
 - Cloudflare Tunnel `ttnas` 也服務 learning 與 ads.parallux.uk。改 ingress 前先用 `cf` 讀出現有設定並存檔，改完確認那兩個服務仍可連，再加新的 host。
 - nas-ops（階段 1 已做）：`PUBLIC_APP_ORIGIN`、`PUBLIC_CONTENT_ORIGIN`，公開 port 發佈在 ttnas 的區網 IP 給 cloudflared 連；Cloudflare Tunnel 兩條 ingress。階段 2、3 不需新的 env 或秘密檔：內容 token 金鑰存在資料庫，passkey 的 rpID 由 `PUBLIC_APP_ORIGIN` 推出。因為區網內可以直連公開 port、偽造 `CF-Connecting-IP`，程式不做以 IP 為準的限制，速率限制只靠 Cloudflare 規則。
-
-## 待決定
-
-1. ~~公開網址用哪兩個 host~~：已定 `artifacts.audichuang.app`、`artifacts-content.audichuang.app`。
-2. 階段 1 先上，還是三階段做完再一起上。
-3. ~~外網的私人頁是否也要能留言~~：登入後可以，和 tailnet 相同（建議，擁有者未反對）。
-4. ~~是否需要從 claude.ai 網頁或手機發佈~~：需要；階段 3 一律 OAuth。
