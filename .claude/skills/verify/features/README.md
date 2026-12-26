@@ -1,6 +1,6 @@
 # nas-artifacts verification map
 
-This directory is the maintained source for verifying what users and agents can do with nas-artifacts. Read this index before driving the app, then use the matching feature file as the recipe. Each feature has a journey script that does exactly what its file describes.
+This directory is the maintained source for verifying what users and agents can do with nas-artifacts. Read this index before driving the app, then use the matching feature file as the recipe. Each feature has a journey script that does exactly what its file describes: change both in the same commit, or an agent driving by hand follows the old flow.
 
 ## Baseline preconditions
 
