@@ -75,9 +75,9 @@ pnpm tc && pnpm test
 
 ## 給 agent 使用
 
-用 aghub 把 skill 裝到每台機器的各個 agent,再設定 token:
+用 agentbutler 把 skill 裝到每台機器的各個 agent,再設定 token:
 
 ```bash
-aghub-cli -g source sync audichuang/nas-artifacts --update --yes
+agentbutler -g source sync audichuang/nas-artifacts --update --yes
 op read "op://Agent/nas-artifacts publish token/credential" | node <skill 資料夾>/scripts/artifact.mjs config --token-stdin
 ```

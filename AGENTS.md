@@ -59,7 +59,7 @@ When you change `skill/nas-artifacts/SKILL.md`:
 ## Two things ship separately
 
 - **Server**: push to `main` → CI pushes `ghcr.io/audichuang/nas-artifacts:sha-<full sha>`. It is live only after nas-ops pins that digest in `hosts/ttnas/artifacts/compose.yaml` and Komodo deploys it (`nas-container` skill; record it in that folder's `deployments.md`). `@types/node` follows the Node major in `Dockerfile`, even when `pnpm outdated` lists a newer one.
-- **Skill + CLI** (`skill/nas-artifacts/`): `aghub-cli -g source sync audichuang/nas-artifacts --update --yes` on each machine. It exits 0 even when an agent there has no copy; add one with `aghub-cli -g -a <agent> source sync audichuang/nas-artifacts --skill nas-artifacts --install-missing --yes`, and check each agent's skills folder.
+- **Skill + CLI** (`skill/nas-artifacts/`): `agentbutler -g source sync audichuang/nas-artifacts --update --yes` on each machine. It exits 0 even when an agent there has no copy; add one with `agentbutler -g -a <agent> source sync audichuang/nas-artifacts --skill nas-artifacts --install-missing --yes`, and check each agent's skills folder.
 - Machines update at different times, so a server change must keep working with the previous CLI, or the CLI lands first. When a successful response changes meaning, run the previous CLI against the new server and read what it prints: HTTP 200 can hide the action the user now has to take.
 - The CLI stays one dependency-free file that runs on Node 20+. SKILL.md is read by Claude Code, Codex, omp, grok and Antigravity: name no tool from one harness.
 
