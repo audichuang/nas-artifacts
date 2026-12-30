@@ -3,3 +3,6 @@ minimumReleaseAge: 1440
 overrides:
   # pptxgenjs depends on image-size but never loads it; this only clears GHSA-w3rx-r6r6-pgpr and its sibling advisory.
   image-size: 2.0.3
+# esbuild's postinstall only swaps its launcher for the native binary; the API scripts/bundle.mjs uses works without it.
+allowBuilds:
+  esbuild: false
