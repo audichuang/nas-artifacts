@@ -24,6 +24,16 @@ jobs:
       - run: pnpm exec playwright-core install --with-deps chromium-headless-shell
       - run: pnpm tc
       - run: CHROMIUM_PATH=$(find ~/.cache/ms-playwright -name chrome-headless-shell -type f | head -1) pnpm test
+      # The image runs the bundle, which pnpm test never loads. Outside the checkout, so node_modules cannot fill a gap.
+      - run: |
+          node scripts/bundle.mjs
+          app=$(mktemp -d)
+          cp -r dist/. package.json public content "$app"
+          cd "$app"
+          export DATA_DIR="$app/data" ARTIFACTS_TOKENS=ci-throwaway
+          export PUBLIC_APP_ORIGIN=http://localhost:8792 PUBLIC_CONTENT_ORIGIN=http://127.0.0.1:8793
+          node --optimize-for-size src/server.js &
+          curl -fsS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8790/healthz http://127.0.0.1:8792/healthz
 
   image:
     needs: test
