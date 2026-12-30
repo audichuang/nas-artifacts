@@ -1,11 +1,8 @@
 import { posix } from 'node:path'
 import { lexer, type Token, type Tokens } from 'marked'
 import { render as renderDiagram } from 'pele'
-import pptxgen from 'pptxgenjs'
+import type pptxgen from 'pptxgenjs'
 import { analyzeSlide, splitSlides, type SlideModel } from './slides.ts'
-
-// Node loads the ES build, whose default export is the class; the types describe the CommonJS wrapper.
-const PptxGenJS = ((pptxgen as unknown as { default?: typeof pptxgen.default }).default ?? pptxgen) as typeof pptxgen.default
 
 /**
  * A deck as a .pptx: the same slides, as native PowerPoint text, tables and pictures, so the text stays
@@ -391,6 +388,10 @@ function drawSlide(pptx: pptxgen.default, model: SlideModel, number: number, rea
 
 /** Builds the .pptx. `read` resolves an image path as written in the deck (relative to the entry). */
 export async function deckToPptx(source: string, title: string, entry: string, readFile: (path: string) => Buffer | null): Promise<Buffer> {
+  // Loaded on first use: memory only a .pptx download needs.
+  const { default: module } = await import('pptxgenjs')
+  // Node loads the ES build, whose default export is the class; the types describe the CommonJS wrapper.
+  const PptxGenJS = ((module as unknown as { default?: typeof pptxgen.default }).default ?? module) as typeof pptxgen.default
   const pptx = new PptxGenJS()
   pptx.layout = 'LAYOUT_WIDE'
   pptx.title = xmlSafe(title)

@@ -1,14 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import {
-  generateAuthenticationOptions,
-  generateRegistrationOptions,
-  verifyAuthenticationResponse,
-  verifyRegistrationResponse,
-  type AuthenticationResponseJSON,
-  type RegistrationResponseJSON
-} from '@simplewebauthn/server'
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server'
 import type { Context } from 'hono'
 import { ArtifactError } from './artifact-store.ts'
 
@@ -25,6 +18,8 @@ export const CONTENT_TOKEN_PATTERN = /^[0-9a-z]{1,12}\.[A-Za-z0-9_-]{22}$/
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex')
 const randomToken = (): string => randomBytes(32).toString('base64url')
 const nowIso = (): string => new Date().toISOString()
+/** Loaded on first use: memory only a passkey sign-in or enrolment needs. */
+const webauthn = () => import('@simplewebauthn/server')
 
 /** The one account every passkey is registered to, as WebAuthn's user handle. */
 export const OWNER_USER_ID = Buffer.from('artifacts-owner').toString('base64url')
@@ -238,7 +233,7 @@ export class OwnerAuth {
       linkHash = sha256(link.code!)
     }
     const existing = this.db.prepare('SELECT id, transports FROM passkeys').all()
-    const options = await generateRegistrationOptions({
+    const options = await (await webauthn()).generateRegistrationOptions({
       rpName: 'Artifacts',
       rpID: this.rpID,
       userName: 'owner',
@@ -257,7 +252,7 @@ export class OwnerAuth {
     if (challenge.linkHash && !this.db.prepare('SELECT 1 FROM login_links WHERE hash = ? AND expires_at > ?').get(challenge.linkHash, Date.now())) {
       throw new ArtifactError(403, 'link_expired', '這個註冊連結無效或已過期，請重新產生。')
     }
-    const verification = await verifyRegistrationResponse({
+    const verification = await (await webauthn()).verifyRegistrationResponse({
       response: response as RegistrationResponseJSON,
       expectedChallenge: challenge.challenge,
       expectedOrigin: this.origin,
@@ -279,7 +274,7 @@ export class OwnerAuth {
 
   async loginOptions() {
     // Discoverable credentials: the authenticator offers the passkey, so the page names no account.
-    const options = await generateAuthenticationOptions({ rpID: this.rpID, userVerification: 'required' })
+    const options = await (await webauthn()).generateAuthenticationOptions({ rpID: this.rpID, userVerification: 'required' })
     return { flow: this.putChallenge({ challenge: options.challenge, kind: 'login' }), options }
   }
 
@@ -294,7 +289,7 @@ export class OwnerAuth {
       if (this.listPasskeys().length === 0) throw new ArtifactError(400, 'passkey_rejected', '這把 passkey 沒有註冊在這裡。')
       throw new ArtifactError(404, 'unknown_passkey', '這把 passkey 沒有註冊在這裡。')
     }
-    const verification = await verifyAuthenticationResponse({
+    const verification = await (await webauthn()).verifyAuthenticationResponse({
       response: response as AuthenticationResponseJSON,
       expectedChallenge: challenge.challenge,
       expectedOrigin: this.origin,
