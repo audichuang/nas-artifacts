@@ -159,9 +159,10 @@ function guessTitle(files, entry) {
   const page = entry ? files[entry] : Object.values(files).find((path) => /\.(html?|md)$/i.test(path))
   if (!page || /\.(pptx|pptm|ppsx|ppsm|potx|potm|ppt|docx|docm|dotx|dotm|doc|xlsx|xlsm|xltx|xltm|xls)$/i.test(page)) return null
   const text = readFileSync(page, 'utf8')
-  const fromHtml = /<title[^>]*>([^<]{1,200})<\/title>/i.exec(text)?.[1]
+  // An inline chart has a <title> of its own, which is not the page's.
+  const fromHtml = /<title[^>]*>([^<]{1,200})<\/title>/i.exec(text.replace(/<svg\b.*?<\/svg>/gis, ''))?.[1]
   const fromMd = /^#\s+(.{1,200})$/m.exec(text)?.[1]
-  return (fromHtml ?? fromMd ?? '').trim() || null
+  return ((/\.md$/i.test(page) ? fromMd ?? fromHtml : fromHtml ?? fromMd) ?? '').trim() || null
 }
 
 // What the content sandbox allows (src/content-server.ts), repeated so the CLI stays one file.

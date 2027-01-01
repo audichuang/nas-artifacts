@@ -462,6 +462,17 @@ describe('page checks', () => {
     assert.match(framed.stdout, /<iframe> of an asset is blocked/)
   })
 
+  test('the title of an inline chart is not taken for the title of the page', async () => {
+    const chart = '<svg viewBox="0 0 1 1"><title>Chart</title></svg>'
+    const titleOf = async (files: Record<string, string>) => {
+      const run = await cli(['publish', site(files), '--new', '--json'])
+      assert.equal(run.code, 0, run.stderr)
+      return store.requireSummary(JSON.parse(run.stdout).id).title
+    }
+    assert.equal(await titleOf({ 'index.md': `${chart}\n\n# Report\n` }), 'Report')
+    assert.equal(await titleOf({ 'index.html': `<!doctype html>${chart}<title>Page</title>` }), 'Page')
+  })
+
   test('the bundled templates pass the check', async () => {
     for (const name of ['report', 'dashboard', 'checklist', 'deck']) {
       const run = await cli(['check', new URL(`../skill/nas-artifacts/templates/${name}`, import.meta.url).pathname])
